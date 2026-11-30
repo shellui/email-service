@@ -7,9 +7,10 @@ in LivenessMiddleware, before SecurityMiddleware, sessions and the database, so 
 auth, does no DB or Redis work and is never redirected to https. The Host and
 X-Forwarded-Proto headers keep it passing even if that middleware order changes.
 
-Worker mode (entrypoint `worker`): PID 1 is the entrypoint supervising Celery and the lane
-workers. There is no HTTP server, and the entrypoint exits (so Docker restarts the
-container) when one of them exits, so the check passes.
+Worker mode (entrypoint `worker`): there is no HTTP server. The entrypoint writes
+``/tmp/email-worker-mode`` and supervises the Celery worker, beat, and lane workers. If a supervised process
+exits, the entrypoint stops the others and the container exits, so Docker restarts it.
+The check passes when that marker is present.
 
 Output never includes env values; only the error class is printed.
 """
@@ -18,21 +19,20 @@ import os
 import sys
 import urllib.request
 
+WORKER_MODE_MARKER = os.environ.get('WORKER_MODE_MARKER', '/tmp/email-worker-mode')
+
 
 def _is_worker_mode() -> bool:
-    """True when PID 1 is `docker-entrypoint.sh worker` (or Celery itself)."""
+    """True when this container is running the worker entrypoint (no gunicorn)."""
+    if os.path.exists(WORKER_MODE_MARKER):
+        return True
+    # Older images exec'd Celery as PID 1 in worker mode.
     try:
         with open('/proc/1/cmdline', 'rb') as fh:
-            argv = [a for a in fh.read().decode('utf-8', 'replace').split('\0') if a]
+            argv = fh.read().decode('utf-8', 'replace').split('\0')
     except OSError:
         return False
-    names = [os.path.basename(arg) for arg in argv[:3]]
-    if 'celery' in names:
-        return True
-    if 'docker-entrypoint.sh' in names:
-        i = names.index('docker-entrypoint.sh')
-        return argv[i + 1:i + 2] == ['worker']
-    return False
+    return any(os.path.basename(arg) == 'celery' for arg in argv[:3])
 
 
 def main() -> int:
