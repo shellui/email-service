@@ -5,6 +5,7 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.decorators.clickjacking import xframe_options_exempt
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
+from shellui_django.admin_sso.urls import admin_urlpatterns
 
 from apps.actions.company_deletion_views import CompanyDeletionView
 from apps.actions.scheduled_job_views import (
@@ -59,7 +60,7 @@ urlpatterns = [
 ]
 
 if settings.DJANGO_ADMIN_ENABLED:
-    urlpatterns.insert(1, path('admin/', admin.site.urls))
+    urlpatterns[1:1] = admin_urlpatterns(admin.site)
 
 handler400 = 'config.errors.bad_request'
 handler403 = 'config.errors.permission_denied'
