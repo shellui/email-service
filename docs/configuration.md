@@ -249,7 +249,6 @@ See [Newsletters](newsletters.md). Addresses are read as IPv4 or IPv6, with or w
 | `SECURE_HSTS_INCLUDE_SUBDOMAINS` | true when `DEBUG=false` | HSTS `includeSubDomains` |
 | `SECURE_HSTS_PRELOAD` | `false` | HSTS `preload` |
 | `ACTIONS_WEBHOOK_RETRY_LEASE_SECONDS` | `120` | Lease on a webhook retry row |
-| `CELERY_BEAT_SCHEDULE_FILE` | `/tmp/celerybeat-schedule` | Beat schedule file. Losing it only resets the schedule |
 | `SHELLUI_WEBSITE_URL`, `SHELLUI_DOCS_URL`, `SHELLUI_PLAYGROUND_URL` | shellui.com URLs | Links on the public pages |
 | `SHELLUI_EMAIL_DOCS_URL`, `SHELLUI_IDENTITY_DOCS_URL`, `SHELLUI_GITHUB_EMAIL_URL` | shellui.com and GitHub URLs | Links on the public pages |
 

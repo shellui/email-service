@@ -174,6 +174,7 @@ class BeatScheduleTests(SimpleTestCase):
     def test_celery_app_reads_django_settings(self):
         conf = celery_app.conf
         self.assertEqual(conf.beat_schedule, settings.CELERY_BEAT_SCHEDULE)
+        self.assertEqual(conf.beat_scheduler, 'celery.beat.Scheduler')
         self.assertEqual(conf.task_default_queue, 'email-service')
         self.assertEqual(conf.timezone, 'UTC')
         self.assertTrue(conf.task_ignore_result)
@@ -193,6 +194,9 @@ class CelerySettingsTests(SimpleTestCase):
 
     def test_empty_without_redis(self):
         self.assertEqual(_celery_broker_url('', ''), '')
+
+    def test_beat_uses_the_in_memory_scheduler(self):
+        self.assertEqual(settings.CELERY_BEAT_SCHEDULER, 'celery.beat.Scheduler')
 
     def test_celery_logs_go_to_stdout_handler(self):
         loggers = settings.LOGGING['loggers']

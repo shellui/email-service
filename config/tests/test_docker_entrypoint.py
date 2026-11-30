@@ -43,6 +43,19 @@ _STUB = textwrap.dedent(
     if [ "${name}" = "python" ] && [ "${2:-}" != "run_email_worker" ]; then
       exit 0
     fi
+    sub=""
+    for arg in "$@"; do
+      case "$arg" in
+        worker|beat) sub="$arg"; break ;;
+      esac
+    done
+    if [ -n "${sub}" ]; then
+      subvar="STUB_$(echo "${name}_${sub}" | tr '[:lower:]' '[:upper:]')_EXIT"
+      if [ -n "${!subvar:-}" ]; then
+        sleep 0.2
+        exit "${!subvar}"
+      fi
+    fi
     var="STUB_$(echo "${name}" | tr '[:lower:]' '[:upper:]')_EXIT"
     if [ -n "${!var:-}" ]; then
       sleep 0.2
@@ -97,6 +110,10 @@ class DockerEntrypointTests(SimpleTestCase):
     def started(self, name):
         return [line for line in self.calls() if line.startswith(f'{name} ') and line != f'{name} TERM']
 
+    def celery_started(self, subcommand):
+        token = f' {subcommand} '
+        return [line for line in self.started('celery') if token in f' {line} ']
+
     def lane_workers(self):
         return [line for line in self.started('python') if 'run_email_worker' in line]
 
@@ -138,13 +155,19 @@ class DockerEntrypointTests(SimpleTestCase):
         self.assertEqual(calls[1], 'python manage.py migrate --noinput')
         self.assertEqual(sorted(self.lane_workers()), sorted(LANE_WORKERS))
         self.assertIn('gunicorn TERM', calls)
-        self.assertIn('celery TERM', calls)
+        self.assertGreaterEqual(calls.count('celery TERM'), 2)
         self.assertEqual(calls.count('python TERM'), 3)
-        celery_args = self.started('celery')[0]
-        self.assertIn('-A config --quiet worker --beat', celery_args)
-        self.assertIn('--schedule /tmp/celerybeat-schedule', celery_args)
-        self.assertIn('--pool threads --concurrency 2', celery_args)
-        self.assertIn('--hostname email-service@%h', celery_args)
+        self.assertEqual(len(self.started('celery')), 2)
+        worker_args = self.celery_started('worker')[0]
+        beat_args = self.celery_started('beat')[0]
+        self.assertIn('-A config --quiet worker', worker_args)
+        self.assertNotIn('--beat', worker_args)
+        self.assertNotRegex(worker_args, r'--schedule(?:\s|=|$)')
+        self.assertIn('--pool threads --concurrency 2', worker_args)
+        self.assertIn('--hostname email-service@%h', worker_args)
+        self.assertIn('-A config --quiet beat', beat_args)
+        self.assertIn('--scheduler celery.beat.Scheduler', beat_args)
+        self.assertNotRegex(beat_args, r'--schedule(?:\s|=|$)')
         self.assertIn('config.wsgi:application', self.started('gunicorn')[0])
 
     def test_web_exits_when_the_scheduler_dies(self):
@@ -152,6 +175,15 @@ class DockerEntrypointTests(SimpleTestCase):
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertIn('gunicorn TERM', self.calls())
         self.assertIn('a process exited with status 3', result.stderr)
+
+    def test_web_exits_when_beat_dies(self):
+        result = self.run_entrypoint(REDIS_URL='redis://redis:6379/0', STUB_CELERY_BEAT_EXIT='3')
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn('gunicorn TERM', self.calls())
+        self.assertIn('celery TERM', self.calls())
+        self.assertIn('a process exited with status 3', result.stderr)
+        self.assertTrue(self.celery_started('worker'))
+        self.assertTrue(self.celery_started('beat'))
 
     def test_web_exits_when_a_lane_worker_dies(self):
         result = self.run_entrypoint(SCHEDULER_ENABLED='false', STUB_PYTHON_EXIT='2')
@@ -193,16 +225,31 @@ class DockerEntrypointTests(SimpleTestCase):
             STUB_CELERY_EXIT='0',
         )
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn('--concurrency 4', self.started('celery')[0])
-        self.assertIn('--hostname email-global@%h', self.started('celery')[0])
+        self.assertIn('--concurrency 4', self.celery_started('worker')[0])
+        self.assertIn('--hostname email-global@%h', self.celery_started('worker')[0])
+        self.assertTrue(self.celery_started('beat'))
 
     def test_worker_mode_runs_scheduler_and_lane_workers_without_web(self):
         result = self.run_entrypoint('worker', REDIS_URL='redis://redis:6379/0', STUB_CELERY_EXIT='0')
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertTrue(self.started('celery'))
+        self.assertTrue(self.celery_started('worker'))
+        self.assertTrue(self.celery_started('beat'))
         self.assertEqual(len(self.lane_workers()), 3)
         self.assertFalse(self.started('gunicorn'))
         self.assertNotIn('python manage.py migrate --noinput', self.calls())
+
+    def test_worker_mode_exits_when_beat_dies(self):
+        result = self.run_entrypoint(
+            'worker',
+            REDIS_URL='redis://redis:6379/0',
+            EMAIL_WORKERS_ENABLED='false',
+            STUB_CELERY_BEAT_EXIT='3',
+        )
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn('a process exited with status 3', result.stderr)
+        self.assertTrue(self.celery_started('worker'))
+        self.assertTrue(self.celery_started('beat'))
+        self.assertFalse(self.started('gunicorn'))
 
     def test_worker_mode_with_nothing_to_run_fails(self):
         result = self.run_entrypoint('worker', EMAIL_WORKERS_ENABLED='false')

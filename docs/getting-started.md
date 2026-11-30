@@ -73,7 +73,8 @@ The Docker image starts the lane workers and the scheduled jobs. With `uv run` y
 uv run python manage.py run_email_worker --lane auth
 uv run python manage.py run_email_worker --lane transactional
 uv run python manage.py run_email_worker --lane bulk
-uv run celery -A config worker --beat --pool threads
+uv run celery -A config worker --pool threads
+uv run celery -A config beat --scheduler celery.beat.Scheduler
 ```
 
 The Celery command needs `REDIS_URL`. Leave `EMAIL_DELIVER_SYNC=false` outside tests. That flag sends inside the request and is for tests.
