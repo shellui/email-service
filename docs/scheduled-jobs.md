@@ -16,9 +16,10 @@ The email-service Docker image runs everything it needs to deliver mail in one c
 | `run_email_worker --lane auth` | Sends magic links, invitations, and staff notices |
 | `run_email_worker --lane transactional` | Sends event mail |
 | `run_email_worker --lane bulk` | Sends bulk mail and moves [broadcasts](broadcasts.md) forward |
-| Celery worker with embedded beat | Runs the scheduled jobs below. Redis is the broker |
+| Celery worker | Runs the scheduled jobs below |
+| Celery beat | Sends each job on time. Uses the in-memory scheduler, not a schedule file |
 
-The container starts with database migrations, then starts every process. A `SIGTERM` (for example `docker stop` or a redeploy) is passed to all of them. If one process exits, the others are stopped and the container exits, so Docker or Coolify restarts it.
+The container starts with database migrations, then starts every process. A `SIGTERM` (for example `docker stop` or a redeploy) is passed to all of them. If one process exits, the others are stopped and the container exits, so Docker or Coolify restarts it. Beat is a process of its own, not a child of the worker, so a Beat crash restarts the container. A restart starts a fresh schedule from the job definitions: a job whose tick fell during downtime waits until the next interval instead of running twice.
 
 ## The three jobs
 

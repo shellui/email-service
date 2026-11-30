@@ -127,7 +127,6 @@ OPTIONAL = (
     Var('SCHEDULER_ENABLED', 'true'),
     Var('CELERY_BROKER_URL', ''),
     Var('CELERY_WORKER_CONCURRENCY', '2'),
-    Var('CELERY_BEAT_SCHEDULE_FILE', '/tmp/celerybeat-schedule'),
     Var('ACTIONS_OUTBOX_MAX_ATTEMPTS', '8', 'Shellui Actions (webhooks)'),
     Var('ACTIONS_WEBHOOK_TIMEOUT_SECONDS', '5'),
     Var('ACTIONS_WEBHOOK_RETRY_LEASE_SECONDS', '120'),
