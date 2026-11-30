@@ -96,7 +96,9 @@ BEAT_ARGS=(
 PIDS=()
 STOP_SIGNAL=""
 # Marker read by tools/healthcheck.py: worker mode has no HTTP server.
-WORKER_MODE_MARKER="${WORKER_MODE_MARKER:-/tmp/email-worker-mode}"
+if [ -z "${WORKER_MODE_MARKER-}" ]; then
+  WORKER_MODE_MARKER="/tmp/email-worker-mode"
+fi
 
 
 start() {
