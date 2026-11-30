@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.11.0] - 2026-11-30
+
+### ✨ Feature
+
+- Django admin offers **Connect with Shellui**: staff sign in with their Shellui identity account, password and authenticator code, and the username and password form stays below for `createsuperuser` accounts. Off until `ADMIN_SSO_CLIENT_ID` and `ADMIN_SSO_CLIENT_SECRET` are set, see [Configuration](docs/configuration.md). New table `shellui_admin_sso_adminssolink` (additive migration). Needs `shellui-django` 0.10.0.
+
 ## [0.10.0] - 2026-11-28
 
 ### 🚨 Changed

@@ -161,6 +161,11 @@ OPTIONAL = (
     Var('GUNICORN_WORKERS', '2', 'Gunicorn (Docker entrypoint)'),
     Var('GUNICORN_THREADS', '2'),
     Var('GUNICORN_TIMEOUT', '120'),
+    Var('ADMIN_SSO_CLIENT_ID', '', 'Django admin sign-in with Shellui. Off until ADMIN_SSO_CLIENT_ID is set'),
+    Var('ADMIN_SSO_CLIENT_SECRET', ''),
+    Var('ADMIN_SSO_ISSUER', 'https://id.shellui.com'),
+    Var('ADMIN_SSO_JWKS', ''),
+    Var('ADMIN_SSO_REDIRECT_URI', ''),
 )
 
 
