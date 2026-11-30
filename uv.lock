@@ -470,7 +470,7 @@ requires-dist = [
     { name = "redis", specifier = "==8.2.0" },
     { name = "requests", specifier = "==2.34.2" },
     { name = "sentry-sdk", specifier = "==2.77.0" },
-    { name = "shellui-django", extras = ["mcp", "otel"], url = "https://github.com/shellui/django-commons/archive/f712d86125dc867f1ce59990beda4a5c327e4670.tar.gz" },
+    { name = "shellui-django", extras = ["mcp", "otel"], url = "https://github.com/shellui/django-commons/archive/26caf46f3bec783aace72d4fb5326a2305fdbe1a.tar.gz" },
     { name = "whitenoise", specifier = "==6.12.0" },
 ]
 
@@ -1116,12 +1116,12 @@ wheels = [
 [[package]]
 name = "shellui-django"
 version = "0.10.0"
-source = { url = "https://github.com/shellui/django-commons/archive/f712d86125dc867f1ce59990beda4a5c327e4670.tar.gz" }
+source = { url = "https://github.com/shellui/django-commons/archive/26caf46f3bec783aace72d4fb5326a2305fdbe1a.tar.gz" }
 dependencies = [
     { name = "django" },
     { name = "djangorestframework" },
 ]
-sdist = { hash = "sha256:3c4d84de69bbf5f10a50e17d0fe39f61aec1d9fc1e08bc64353260277fe7ee44" }
+sdist = { hash = "sha256:c501c3147ded9faec3a80bf77af730282ed720311afe00ebf392cef64881ef48" }
 
 [package.optional-dependencies]
 mcp = [
