@@ -1,6 +1,6 @@
 [project]
 name = "email-service"
-version = "0.11.1"
+version = "0.11.2"
 description = "Email templates and delivery for Shellui services"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -22,7 +22,7 @@ dependencies = [
     "requests==2.34.2",
     "redis==8.2.0",
     "celery==5.7.0",
-    "shellui-django[mcp,otel]==0.10.0",
+    "shellui-django[mcp,otel]==0.10.1",
 ]
 
 [dependency-groups]
