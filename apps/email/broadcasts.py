@@ -36,6 +36,7 @@ from apps.email.service import (
     _platform_credentials,
     _queue_message,
     assets_url,
+    guard_hrefs,
     deliver_due,
     models_company,
 )
@@ -660,6 +661,10 @@ def _step_bulk_lane(broadcast: Broadcast, deadline: float) -> None:
         from apps.email.newsletters import unsubscribe_category
 
         variables_base['system.unsubscribe_category'] = unsubscribe_category(audience['list_id'])
+    from apps.email.rules import content_for_template, definition_for
+
+    definition = definition_for(template)
+    html_by_language: dict[str, str] = {}
     queued_any = False
     while time.monotonic() < deadline:
         batch = list(
@@ -670,6 +675,16 @@ def _step_bulk_lane(broadcast: Broadcast, deadline: float) -> None:
         with transaction.atomic():
             for recipient in batch:
                 contact = decrypt_json(recipient.contact_ciphertext)
+                language = recipient.language
+                if language not in html_by_language:
+                    html_by_language[language] = content_for_template(template, language).get('html') or ''
+                variables = {
+                    **variables_base,
+                    'first_name': contact.get('first_name') or '',
+                    'last_name': contact.get('last_name') or '',
+                    'recipient_email': contact['email'],
+                }
+                guard_hrefs(html_by_language[language], variables, definition, broadcast.company_id)
                 message = _queue_message(
                     company_id=broadcast.company_id,
                     service='broadcast',
@@ -679,12 +694,7 @@ def _step_bulk_lane(broadcast: Broadcast, deadline: float) -> None:
                     language=recipient.language,
                     lane=LANE_BULK,
                     recipient={'email': contact['email'], 'user_id': recipient.user_id},
-                    variables={
-                        **variables_base,
-                        'first_name': contact.get('first_name') or '',
-                        'last_name': contact.get('last_name') or '',
-                        'recipient_email': contact['email'],
-                    },
+                    variables=variables,
                     expires_at=None,
                     event_type='broadcast',
                 )
@@ -750,11 +760,27 @@ def _step_resend(broadcast: Broadcast, deadline: float) -> None:
             ids[language] = entry
             broadcast.resend_ids = ids
             broadcast.save(update_fields=['resend_ids', 'updated_at'])
+        from apps.email.rules import content_for_template, definition_for
+
+        html = content_for_template(broadcast.template, language).get('html') or ''
+        definition = definition_for(broadcast.template)
+        link_values = apply_company_name(broadcast.company_id, {})
         pending = broadcast.recipients.filter(language=language, status=BroadcastRecipient.STATUS_PENDING)
         for recipient in pending.iterator():
             if time.monotonic() >= deadline:
                 return
             contact = decrypt_json(recipient.contact_ciphertext)
+            guard_hrefs(
+                html,
+                {
+                    **link_values,
+                    'first_name': contact.get('first_name') or '',
+                    'last_name': contact.get('last_name') or '',
+                    'recipient_email': contact.get('email') or '',
+                },
+                definition,
+                broadcast.company_id,
+            )
             _throttle()
             try:
                 client.add_contact(
