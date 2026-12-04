@@ -32,6 +32,7 @@ from apps.email.service import (
     _queue_message,
     _rate_allow,
     _require_sender,
+    guard_hrefs,
     deliver_due,
     suppressed,
 )
@@ -431,16 +432,40 @@ def parse_ip(raw) -> str | None:
     return str(ip)
 
 
+def _peer_is_trusted_proxy(remote) -> bool:
+    """True when ``REMOTE_ADDR`` is on ``EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS``."""
+    ip = parse_ip(remote)
+    if not ip:
+        return False
+    address = ipaddress.ip_address(ip)
+    for item in settings.EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS:
+        if isinstance(item, (ipaddress.IPv4Network, ipaddress.IPv6Network)):
+            network = item
+        else:
+            try:
+                network = ipaddress.ip_network(str(item), strict=False)
+            except ValueError:
+                continue
+        if address in network:
+            return True
+    return False
+
+
 def client_ip(request) -> str:
     """The visitor IP for rate limits.
 
-    ``X-Forwarded-For`` (the default) is a list the client can prefill, so the address is
-    read from the right: the hop added by the ``EMAIL_CLIENT_IP_TRUSTED_PROXIES``-th proxy
-    (default 1). Other headers (``CF-Connecting-IP``, ``X-Real-IP``) hold one address set
-    by the proxy. A missing header or an invalid value falls back to ``REMOTE_ADDR``.
+    The forwarding header is ignored unless ``REMOTE_ADDR`` is on
+    ``EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS``. That list is empty until an operator
+    names the proxy, so a direct client cannot choose the address.
+    ``X-Forwarded-For`` is a list the client can prefill, so when the peer is a
+    proxy the address is read from the right: the hop added by the
+    ``EMAIL_CLIENT_IP_TRUSTED_PROXIES``-th proxy (default 1). Other headers
+    (``CF-Connecting-IP``, ``X-Real-IP``) hold one address set by the proxy.
+    A missing header or an invalid value falls back to ``REMOTE_ADDR``.
     """
+    remote = request.META.get('REMOTE_ADDR')
     header = settings.EMAIL_CLIENT_IP_HEADER
-    if header:
+    if header and _peer_is_trusted_proxy(remote):
         hops = [hop.strip() for hop in str(request.headers.get(header) or '').split(',') if hop.strip()]
         if hops:
             if header.lower() == 'x-forwarded-for':
@@ -451,7 +476,6 @@ def client_ip(request) -> str:
             ip = parse_ip(picked)
             if ip:
                 return ip
-    remote = request.META.get('REMOTE_ADDR')
     return parse_ip(remote) or str(remote or '')
 
 
@@ -608,6 +632,17 @@ def request_confirmation(
         row.confirm_sent_at = now
         row.save()
         template = newsletter.confirmation_template
+        from apps.email.rules import content_for_template
+
+        variables = {
+            **apply_company_name(newsletter.company_id, {}),
+            'list_name': newsletter.name,
+            'confirm_url': confirm_url(token),
+            'first_name': row.first_name,
+            'recipient_email': email,
+        }
+        content = content_for_template(template, row.language)
+        guard_hrefs(content.get('html') or '', variables, newsletter_confirmation_definition(), newsletter.company_id)
         _queue_message(
             company_id=newsletter.company_id,
             service='newsletter',
@@ -617,13 +652,7 @@ def request_confirmation(
             language=row.language,
             lane=LANE_TRANSACTIONAL,
             recipient={'email': email, 'user_id': None},
-            variables={
-                **apply_company_name(newsletter.company_id, {}),
-                'list_name': newsletter.name,
-                'confirm_url': confirm_url(token),
-                'first_name': row.first_name,
-                'recipient_email': email,
-            },
+            variables=variables,
             expires_at=None,
             event_type='newsletter_confirmation',
         )

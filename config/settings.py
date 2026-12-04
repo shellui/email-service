@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -244,7 +245,7 @@ SPECTACULAR_SETTINGS = {
     'SWAGGER_UI_DIST': 'SIDECAR',
     'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
     'SWAGGER_UI_SETTINGS': {
-        'persistAuthorization': True,
+        'persistAuthorization': False,
     },
     'TAGS': [
         {'name': 'send', 'description': 'Direct send and event ingest.'},
@@ -563,6 +564,7 @@ CORS_ALLOW_HEADERS = list(
 CORS_EXPOSE_HEADERS = ['X-Request-ID']
 
 SECURE_SSL_REDIRECT = _env_bool('SECURE_SSL_REDIRECT', not DEBUG)
+X_FRAME_OPTIONS = 'DENY'
 SECURE_HSTS_SECONDS = _env_int('SECURE_HSTS_SECONDS', 31536000 if not DEBUG else 0)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = _env_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', not DEBUG)
 SECURE_HSTS_PRELOAD = _env_bool('SECURE_HSTS_PRELOAD', False)
@@ -648,11 +650,25 @@ EMAIL_NEWSLETTER_LIST_PER_HOUR = _env_int('EMAIL_NEWSLETTER_LIST_PER_HOUR', 500)
 EMAIL_NEWSLETTER_RESEND_MINUTES = _env_int('EMAIL_NEWSLETTER_RESEND_MINUTES', 10)
 EMAIL_NEWSLETTER_CONFIRM_HOURS = _env_int('EMAIL_NEWSLETTER_CONFIRM_HOURS', 48)
 EMAIL_NEWSLETTER_PENDING_DAYS = _env_int('EMAIL_NEWSLETTER_PENDING_DAYS', 7)
-# Header carrying the visitor's IP behind a proxy (for example CF-Connecting-IP). Empty uses REMOTE_ADDR.
-# Coolify (Traefik) appends the visitor IP to X-Forwarded-For. Set it empty to use REMOTE_ADDR.
+# Header carrying the visitor IP. Used only when REMOTE_ADDR is on the proxy allowlist.
+# Coolify (Traefik) appends the visitor IP to X-Forwarded-For. Set the header empty to use REMOTE_ADDR.
 EMAIL_CLIENT_IP_HEADER = os.getenv('EMAIL_CLIENT_IP_HEADER', 'X-Forwarded-For').strip()
 # With X-Forwarded-For: how many proxies in front of the service append to it.
 EMAIL_CLIENT_IP_TRUSTED_PROXIES = _env_int('EMAIL_CLIENT_IP_TRUSTED_PROXIES', 1)
+
+
+def _proxy_allowlist():
+    networks = []
+    for item in _env_csv('EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS', ()):
+        try:
+            networks.append(ipaddress.ip_network(item, strict=False))
+        except ValueError as exc:
+            raise ImproperlyConfigured(f'EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS has an invalid address: {item}') from exc
+    return tuple(networks)
+
+
+# Empty until the deploy names the proxy. A header from any other peer is ignored.
+EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS = _proxy_allowlist()
 EMAIL_TURNSTILE_VERIFY_URL = os.getenv(
     'EMAIL_TURNSTILE_VERIFY_URL', 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 ).strip()

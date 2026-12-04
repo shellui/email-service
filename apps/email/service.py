@@ -32,7 +32,7 @@ from apps.email.models import (
     SendRequest,
     Suppression,
 )
-from apps.email.substitution import SubstitutionError, substitute
+from apps.email.substitution import SubstitutionError, reject_unsafe_hrefs, substitute
 from apps.email.tracing import email_send_span, provider_send_span, tag_span, trace_fields
 from apps.providers.registry import get_provider
 
@@ -153,6 +153,21 @@ def models_company(company_id: int):
     from django.db.models import Q
 
     return Q(company_id=company_id) | Q(company_id__isnull=True)
+
+
+def guard_hrefs(html: str, variables: dict, definition: dict | None, company_id: int | None) -> None:
+    """Refuse the send before a message is queued when a link scheme is not allowed."""
+    try:
+        reject_unsafe_hrefs(
+            html or '',
+            variables or {},
+            url_tokens=_url_tokens(definition or {}, company_id),
+            allow_http_localhost=settings.DEBUG,
+            text_tokens_only=True,
+        )
+    except SubstitutionError as exc:
+        code = 'variable_url_not_allowed' if exc.code == 'invalid_url_scheme' else exc.code
+        raise SendError(400, code, {'href': [exc.code]}) from exc
 
 
 def _url_tokens(definition: dict, company_id: int | None = None) -> dict[str, set[str] | None]:
@@ -472,6 +487,7 @@ def accept_send(principal, body: dict) -> tuple[int, dict]:
                 _record_event(message, 'suppressed', {})
                 created.append(message)
                 continue
+            guard_hrefs(content.get('html') or '', cleaned, definition, company_id)
             message = _queue_message(
                 company_id=company_id,
                 service=principal.service,
@@ -575,6 +591,11 @@ def accept_batch(principal, body: dict) -> tuple[int, dict]:
                     company_id, merged, store=company_name_may_be_stored(principal, company_id)
                 )
                 cleaned = _validate_variables(definition, merged, field_prefix=f'items.{index}.variables.')
+            except SendError as exc:
+                rejected.append({'index': index, 'error_code': exc.code})
+                continue
+            try:
+                guard_hrefs(content.get('html') or '', cleaned, definition, company_id)
             except SendError as exc:
                 rejected.append({'index': index, 'error_code': exc.code})
                 continue
@@ -722,6 +743,7 @@ def accept_event(principal, body: dict) -> tuple[int, dict]:
             merged.setdefault('recipient_email', recipient['email'])
             apply_company_name(company_id, merged, store=company_name_may_be_stored(principal, company_id))
             cleaned = _validate_variables(definition, merged, field_prefix='payload.')
+            guard_hrefs(content.get('html') or '', cleaned, definition, company_id)
             message = _queue_message(
                 company_id=company_id,
                 service=principal.service,
