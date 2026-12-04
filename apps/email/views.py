@@ -170,6 +170,12 @@ from apps.providers.registry import ACTIVE_PROVIDER_NAMES
 from apps.providers.webhooks import verify_svix
 
 
+def _substitution_error(exc: SubstitutionError) -> SendError:
+    if exc.code in {'invalid_url_scheme', 'variable_url_not_allowed'}:
+        return SendError(400, 'variable_url_not_allowed', {'href': [exc.code]})
+    return SendError(400, 'validation_failed', {'document': ['template_tags_forbidden']})
+
+
 def error_response(exc: SendError, request) -> Response:
     body = {'error_code': exc.code}
     if exc.field_errors:
@@ -473,8 +479,8 @@ class LibraryListView(APIView):
             company_id = company_from_request(request)
             require_admin(request, company_id)
             row = create_library_template(company_id, request.data)
-        except SubstitutionError:
-            return error_response(SendError(400, 'validation_failed', {'document': ['template_tags_forbidden']}), request)
+        except SubstitutionError as exc:
+            return error_response(_substitution_error(exc), request)
         except SendError as exc:
             return error_response(exc, request)
         return Response(library_detail(row), status=201)
@@ -523,8 +529,8 @@ class LibraryDetailView(APIView):
     def put(self, request, library_id):
         try:
             row = update_library_template(self._row(request, library_id), request.data)
-        except SubstitutionError:
-            return error_response(SendError(400, 'validation_failed', {'document': ['template_tags_forbidden']}), request)
+        except SubstitutionError as exc:
+            return error_response(_substitution_error(exc), request)
         except SendError as exc:
             return error_response(exc, request)
         return Response(library_detail(row))
@@ -697,8 +703,8 @@ class TemplateVersionListView(APIView):
                 user_id=getattr(request.user, 'user_id', None),
             )
             template.save(update_fields=['source_key', 'set'])
-        except SubstitutionError:
-            return error_response(SendError(400, 'validation_failed', {'document': ['template_tags_forbidden']}), request)
+        except SubstitutionError as exc:
+            return error_response(_substitution_error(exc), request)
         except SendError as exc:
             return error_response(exc, request)
         return Response({'number': version.number, 'state': version.state}, status=201)
@@ -723,8 +729,8 @@ class TemplatePublishView(APIView):
             if version is None:
                 raise SendError(404, 'template_not_found')
             publish_version(template, version, authorization=request.META.get('HTTP_AUTHORIZATION', ''))
-        except SubstitutionError:
-            return error_response(SendError(400, 'validation_failed', {'document': ['template_tags_forbidden']}), request)
+        except SubstitutionError as exc:
+            return error_response(_substitution_error(exc), request)
         except SendError as exc:
             return error_response(exc, request)
         return Response({'number': version.number, 'state': version.state, 'checksum': version.checksum})
@@ -837,8 +843,8 @@ class TemplateRenderPreviewView(APIView):
             if '@' not in preview_email:
                 preview_email = 'preview@example.com'
             payload = _render_template_bodies(template, data, preview_email=preview_email)
-        except SubstitutionError:
-            return error_response(SendError(400, 'validation_failed', {'document': ['template_tags_forbidden']}), request)
+        except SubstitutionError as exc:
+            return error_response(_substitution_error(exc), request)
         except SendError as exc:
             return error_response(exc, request)
         return Response(payload)
@@ -906,8 +912,8 @@ class TemplateTestSendView(APIView):
                 text, variables, html=False, url_tokens=url_tokens, allow_http_localhost=settings.DEBUG
             )
             result = send_test_message(company_id=company_id, to_email=to_email, subject=subject, html=html, text=text)
-        except SubstitutionError:
-            return error_response(SendError(400, 'validation_failed', {'document': ['template_tags_forbidden']}), request)
+        except SubstitutionError as exc:
+            return error_response(_substitution_error(exc), request)
         except SendError as exc:
             return error_response(exc, request)
         return Response(result)
@@ -1438,6 +1444,8 @@ class PrivacyEraseView(APIView):
             company_id = int(request.data.get('company_id'))
         except (TypeError, ValueError):
             return error_response(SendError(400, 'validation_failed', {'company_id': ['required']}), request)
+        if isinstance(user, ServicePrincipal) and not user.allows_company(company_id):
+            return error_response(SendError(403, 'company_mismatch'), request)
         email = str(request.data.get('email') or '')
         if '@' not in email:
             return error_response(SendError(400, 'validation_failed', {'email': ['invalid_format']}), request)
@@ -1641,8 +1649,8 @@ class BroadcastListView(APIView):
             company_id = company_from_request(request)
             user = require_admin(request, company_id)
             broadcast = create_broadcast(company_id, request.data, getattr(user, 'user_id', None))
-        except SubstitutionError:
-            return error_response(SendError(400, 'validation_failed', {'document': ['template_tags_forbidden']}), request)
+        except SubstitutionError as exc:
+            return error_response(_substitution_error(exc), request)
         except SendError as exc:
             return error_response(exc, request)
         return Response(broadcast_payload(broadcast, detail=True), status=201)

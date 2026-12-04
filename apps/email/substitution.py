@@ -17,6 +17,7 @@ HTML_TOKEN_RE = re.compile(
 TAG_RE = re.compile(r'\{%|%\}|\{#|#\}')
 
 _ALLOWED_URL_SCHEMES = {'https', 'mailto', 'tel'}
+_HREF_RE = re.compile(r"""(?i)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 
 
 class SubstitutionError(Exception):
@@ -85,6 +86,48 @@ def _validate_url(value: str, *, allow_http_localhost: bool, allowed_hosts: set[
     return value.strip()
 
 
+def _is_url_token(token: str, declared: set[str]) -> bool:
+    return token in declared or (token.startswith('system.') and token.endswith('_url'))
+
+
+def reject_unsafe_hrefs(
+    source: str,
+    variables: dict,
+    *,
+    url_tokens: dict[str, set[str] | None] | None = None,
+    allow_http_localhost: bool = False,
+    text_tokens_only: bool = False,
+) -> None:
+    """Every value placed in an ``href`` must use an allowed scheme.
+
+    Declared URL tokens are checked by ``substitute``. A text token used as the
+    link is checked here, in every lane. An empty result (a token with no value
+    yet) is left for the render that has the value.
+
+    ``text_tokens_only`` skips hrefs that contain only declared URL tokens, so a
+    host allowlist failure stays a delivery failure instead of a request error.
+    """
+    declared = set(url_tokens or {})
+    for match in _HREF_RE.finditer(source or ''):
+        raw = match.group(1) if match.group(1) is not None else match.group(2) or ''
+        if '{{' not in raw:
+            continue
+        if text_tokens_only and not any(not _is_url_token(token, declared) for token in find_tokens(raw)):
+            continue
+        rendered, _missing = substitute(
+            raw,
+            variables,
+            html=True,
+            url_tokens={token: None for token in declared} if text_tokens_only else url_tokens,
+            allow_http_localhost=allow_http_localhost,
+            _check_hrefs=False,
+        )
+        rendered = unescape(rendered).strip()
+        if not rendered:
+            continue
+        _validate_url(rendered, allow_http_localhost=allow_http_localhost, allowed_hosts=None)
+
+
 def substitute(
     source: str,
     variables: dict,
@@ -93,14 +136,22 @@ def substitute(
     subject: bool = False,
     url_tokens: dict[str, set[str] | None] | None = None,
     allow_http_localhost: bool = False,
+    _check_hrefs: bool = True,
 ) -> tuple[str, list[str]]:
     """
     Replace ``{{ token }}`` and ``{{ token|default:"x" }}``.
 
     Returns the rendered string and tokens that had neither a value nor a default.
     """
-    missing: list[str] = []
     url_tokens = url_tokens or {}
+    if html and _check_hrefs:
+        reject_unsafe_hrefs(
+            source,
+            variables,
+            url_tokens=url_tokens,
+            allow_http_localhost=allow_http_localhost,
+        )
+    missing: list[str] = []
 
     def replace(match: re.Match) -> str:
         token = match.group(1)

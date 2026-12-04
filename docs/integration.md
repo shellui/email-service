@@ -742,7 +742,7 @@ Auth: staff only. `lane` is `auth`, `transactional`, or `bulk`. Response: `{lane
 
 `POST /api/v1/privacy/erase`
 
-Auth: identity service key or staff.
+Auth: identity service key or staff. A key limited with `allowed_company_ids` receives `403 company_mismatch` for any other company, and no rows are deleted.
 
 ```json
 {"company_id": 42, "email": "ada@acme.com"}

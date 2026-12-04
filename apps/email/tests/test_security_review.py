@@ -135,11 +135,15 @@ class ClientIpTests(SimpleTestCase):
     def test_default_reads_x_forwarded_for_from_the_right(self):
         self.assertEqual(settings.EMAIL_CLIENT_IP_HEADER, 'X-Forwarded-For')
         self.assertEqual(settings.EMAIL_CLIENT_IP_TRUSTED_PROXIES, 1)
+        self.assertEqual(tuple(settings.EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS), ())
         request = self._request(HTTP_X_FORWARDED_FOR='6.6.6.6, 203.0.113.9')
-        self.assertEqual(client_ip(request), '203.0.113.9')
-        request = self._request(HTTP_X_FORWARDED_FOR='6.6.6.6, 203.0.113.9, 172.16.0.1')
-        with override_settings(EMAIL_CLIENT_IP_TRUSTED_PROXIES=2):
+        self.assertEqual(client_ip(request), '10.0.0.2')
+        self.assertEqual(rate_key_ip(client_ip(request)), rate_key_ip(client_ip(self._request())))
+        with override_settings(EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS=['10.0.0.2']):
             self.assertEqual(client_ip(request), '203.0.113.9')
+        forwarded = self._request(HTTP_X_FORWARDED_FOR='6.6.6.6, 203.0.113.9, 172.16.0.1')
+        with override_settings(EMAIL_CLIENT_IP_TRUSTED_PROXIES=2, EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS=['10.0.0.2']):
+            self.assertEqual(client_ip(forwarded), '203.0.113.9')
 
     def test_missing_or_invalid_values_fall_back_to_remote_addr(self):
         self.assertEqual(client_ip(self._request()), '10.0.0.2')
@@ -150,6 +154,8 @@ class ClientIpTests(SimpleTestCase):
         with override_settings(EMAIL_CLIENT_IP_HEADER=''):
             self.assertEqual(client_ip(self._request(HTTP_X_FORWARDED_FOR='6.6.6.6')), '10.0.0.2')
         with override_settings(EMAIL_CLIENT_IP_HEADER='CF-Connecting-IP'):
+            self.assertEqual(client_ip(self._request(HTTP_CF_CONNECTING_IP='198.51.100.4')), '10.0.0.2')
+        with override_settings(EMAIL_CLIENT_IP_HEADER='CF-Connecting-IP', EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS=['10.0.0.2']):
             self.assertEqual(client_ip(self._request(HTTP_CF_CONNECTING_IP='198.51.100.4')), '198.51.100.4')
 
     def test_ip_formats(self):
@@ -167,7 +173,9 @@ class ClientIpTests(SimpleTestCase):
         for raw in ('', 'unknown', '[2001:db8::1', '999.1.1.1', '1.2.3.4:5:6x', None):
             self.assertIsNone(parse_ip(raw), raw)
         request = self._request(HTTP_X_FORWARDED_FOR='6.6.6.6, [2001:db8::7]:5000')
-        self.assertEqual(client_ip(request), '2001:db8::7')
+        self.assertEqual(client_ip(request), '10.0.0.2')
+        with override_settings(EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS=['10.0.0.2']):
+            self.assertEqual(client_ip(request), '2001:db8::7')
 
     def test_rate_buckets_group_ipv6_by_64(self):
         self.assertEqual(rate_key_ip('2001:db8:1:2:aaaa::1'), rate_key_ip('2001:db8:1:2:bbbb::9'))

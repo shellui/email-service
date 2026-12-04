@@ -81,7 +81,7 @@ SMTP relays are reached over verified TLS: the certificate and hostname are chec
 
 ## Visitor IP
 
-The public sign-up rate limit reads the visitor IP from `X-Forwarded-For` by default, taking the entry added by the trusted proxy (`EMAIL_CLIENT_IP_TRUSTED_PROXIES`, default 1) from the right, because a visitor can prefill the left side. A missing header or a value that is not an IP falls back to `REMOTE_ADDR`. IPv6 counts per `/64`, so one host cannot rotate addresses inside its own prefix. If the service is reachable without the proxy, set `EMAIL_CLIENT_IP_HEADER=` (empty): otherwise a direct client could choose its own address. The IP is used for the rate limit and Turnstile only; it is not logged or stored.
+The public sign-up rate limit reads the visitor IP from `EMAIL_CLIENT_IP_HEADER` (default `X-Forwarded-For`) only when the connection address (`REMOTE_ADDR`) is listed in `EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS`. That list is empty until an operator sets the proxy address, for example the Coolify proxy. A header from any other peer is ignored, so a direct client cannot pick a new address on each request. With `X-Forwarded-For`, the visitor IP is the entry added by the trusted proxy (`EMAIL_CLIENT_IP_TRUSTED_PROXIES`, default 1), read from the right, because a visitor can prefill the left side. A missing header or a value that is not an IP falls back to `REMOTE_ADDR`. IPv6 counts per `/64`, so one host cannot rotate addresses inside its own prefix. Set `EMAIL_CLIENT_IP_HEADER` empty to always use `REMOTE_ADDR`. The IP is used for the rate limit and Turnstile only. It is not logged or stored.
 
 ## Links in auth mail
 
@@ -93,7 +93,7 @@ Extra hostnames are exact names only: no scheme, path, port, wildcard, or IP add
 
 ## Documents
 
-Documents are editor JSON, composed to HTML by email-service, never HTML from the caller. Every save checks the node and mark allowlist, rejects `javascript:`, `vbscript:`, `expression(`, and `data:text/html` in any attribute, accepts only `https`, `mailto`, `tel`, or `{{ token }}` links and `https` or `{{ system.assets_url }}` images, and caps the JSON at `EMAIL_MAX_DOCUMENT_BYTES`. Composing runs `renderer/compose.mjs` in a Node subprocess with a timeout. Details are in [templates.md](templates.md#document).
+Documents are editor JSON, composed to HTML by email-service, never HTML from the caller. Every save checks the node and mark allowlist, rejects `javascript:`, `vbscript:`, `expression(`, and `data:text/html` in any attribute, accepts only `https`, `mailto`, `tel`, or `{{ token }}` links and `https` or `{{ system.assets_url }}` images, and caps the JSON at `EMAIL_MAX_DOCUMENT_BYTES`. At send time every `href` is checked again after substitution, in every lane. The value must be `https`, `mailto`, or `tel` (and an allowlisted host when the token requires one). A text token used as `href` is refused with `400 variable_url_not_allowed` and nothing is queued. Composing runs `renderer/compose.mjs` in a Node subprocess with a timeout. Details are in [templates.md](templates.md#document).
 
 ## Webhook targets
 
@@ -109,4 +109,4 @@ Leave `SETUP_TOKEN` empty in production. Create the first administrator with `uv
 
 ## Privacy erase
 
-`POST /api/v1/privacy/erase` is limited to the identity service key and to staff. It deletes message rows for one company and one address.
+`POST /api/v1/privacy/erase` is limited to the identity service key and to staff. A service key with `allowed_company_ids` set can erase only those companies (`403 company_mismatch`). Staff and an unrestricted identity key can erase any company. It deletes message rows, broadcast recipients, and newsletter subscribers for one company and one address.
