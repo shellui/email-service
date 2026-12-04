@@ -25,6 +25,10 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ### 🔒 Security
 
+- Privacy erase honors a service key's company scope.
+- The sign-up rate limit ignores a forwarding header unless the peer is on an explicit proxy list.
+- Substituted link targets must use an allowed scheme before a message is queued.
+- API docs send `X-Frame-Options: DENY`.
 - `shellui-django` 0.10.3: admin SSO logs out the Shellui admin session in the browser when identity returns `access_denied` or the code exchange returns `invalid_grant`. `POST /admin/sso/backchannel/` deletes the recorded admin sessions for every verified logout token and leaves the user row unchanged, unless the reason is `staff_revoked`, which also sets `is_active`, `is_staff`, and `is_superuser` to false. Turning the row back on does not revive a deleted session. A person turned off that way stays inactive until a local operator sets `is_active` to true. That person then signs in again. Run `migrate`: `0002_adminssosession` adds `shellui_admin_sso_adminssosession`.
 
 ## [0.11.3] - 2026-12-02
