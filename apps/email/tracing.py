@@ -111,3 +111,20 @@ def _set_result_attributes(span, message_id) -> None:
         span.set_attribute('email.provider', row['provider'])
     if row['status']:
         span.set_attribute('email.status', row['status'])
+
+
+def tag_refusal(code: str, field_errors: dict | None = None) -> None:
+    """Record the ``error_code`` of a refused API call on the current span.
+
+    Only the code and the names of the fields are recorded. Values never are.
+    """
+    try:
+        from opentelemetry import trace
+    except ImportError:
+        return
+    span = trace.get_current_span()
+    if not span.is_recording():
+        return
+    span.set_attribute('shellui.error_code', str(code)[:64])
+    if field_errors:
+        span.set_attribute('shellui.error_fields', ','.join(sorted(str(name) for name in field_errors))[:200])

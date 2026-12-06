@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🐛 Bug Fixes
+
+- The Docker image installs `libatomic1`, which the Node binary copied into the Python image needs. Without it `renderer/compose.mjs` exited with code 127, so a `POST /api/v1/send` for a company with no published copy of an auth event answered `400 validation_failed` (`document: render_failed`). The build now runs `node --version` so a missing library fails the build.
+- A renderer process that cannot start (exit 126 or 127) answers `503 renderer_unavailable`, not `400 validation_failed`. The exit code and the first 300 characters of stderr are logged.
+
+### 🛠 Improvements
+
+- Every refused API call records `shellui.error_code` (and `shellui.error_fields`, field names only) on its span and logs `api_refused`.
+
 ## [0.11.4] - 2026-12-04
 
 ### 🔒 Security

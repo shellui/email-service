@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import subprocess
 from pathlib import Path
 
@@ -13,7 +14,11 @@ from apps.email.service import SendError
 from apps.email.substitution import find_tokens, reject_template_tags
 from apps.email.theming import resolve
 
+logger = logging.getLogger(__name__)
+
 RENDERER_VERSION = 'react-email-editor-1'
+# Shell exit codes for a binary that cannot run (126) or cannot be found (127). The document is not at fault.
+_CANNOT_RUN = {126, 127}
 
 _cache: dict[str, tuple[str, str]] = {}
 _CACHE_LIMIT = 256
@@ -46,6 +51,10 @@ def _run_node(items: list[dict]) -> list[tuple[str, str]]:
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise SendError(503, 'renderer_unavailable') from exc
     if completed.returncode != 0:
+        stderr = completed.stderr.decode('utf-8', 'replace').strip()[:300]
+        logger.error('renderer_failed returncode=%s stderr=%s', completed.returncode, stderr)
+        if completed.returncode in _CANNOT_RUN:
+            raise SendError(503, 'renderer_unavailable')
         raise SendError(400, 'validation_failed', {'document': ['render_failed']})
     payload = json.loads(completed.stdout.decode('utf-8'))
     return [(row['html'], row['text']) for row in payload['items']]
