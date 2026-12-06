@@ -26,10 +26,13 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     git \
+    libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /bin/
 COPY --from=frontend /usr/local/bin/node /usr/local/bin/node
+# Fails the build when the copied node binary cannot start (a missing shared library).
+RUN node --version
 
 COPY pyproject.toml uv.lock /opt/deps/
 WORKDIR /opt/deps
@@ -61,10 +64,13 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     git \
+    libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /bin/
 COPY --from=frontend /usr/local/bin/node /usr/local/bin/node
+# Fails the build when the copied node binary cannot start (a missing shared library).
+RUN node --version
 
 COPY pyproject.toml uv.lock /app/
 RUN uv sync --frozen --no-dev --no-install-project
