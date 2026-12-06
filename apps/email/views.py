@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from django.conf import settings
 from django.utils import timezone
@@ -165,6 +166,7 @@ from apps.email.service import (
 from apps.email.stats import company_stats
 from apps.email.substitution import SubstitutionError, substitute
 from apps.email.theming import clean_theme, theme_colors
+from apps.email.tracing import tag_refusal
 from apps.email.translations import translated_inbox
 from apps.providers.registry import ACTIVE_PROVIDER_NAMES
 from apps.providers.webhooks import verify_svix
@@ -176,7 +178,18 @@ def _substitution_error(exc: SubstitutionError) -> SendError:
     return SendError(400, 'validation_failed', {'document': ['template_tags_forbidden']})
 
 
+logger = logging.getLogger(__name__)
+
+
 def error_response(exc: SendError, request) -> Response:
+    tag_refusal(exc.code, exc.field_errors)
+    if exc.status >= 400:
+        logger.warning(
+            'api_refused status=%s error_code=%s fields=%s',
+            exc.status,
+            exc.code,
+            ','.join(sorted(exc.field_errors or {})),
+        )
     body = {'error_code': exc.code}
     if exc.field_errors:
         body['field_errors'] = exc.field_errors
