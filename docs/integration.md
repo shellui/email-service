@@ -756,7 +756,7 @@ Auth: identity service key or staff. A key limited with `allowed_company_ids` re
 
 Response: `{deleted_messages, email_masked}`. Deletes message rows and their events for that company and address. It does not delete suppressions.
 
-`GET /api/v1/service-clients` staff only. Lists prefix, lanes, and prefixes. Never the key.
+`GET /api/v1/service-clients` staff only. Lists prefix, lanes, prefixes, and `allowed_company_ids` (`null` allows every company). Never the key.
 
 `POST /api/v1/service-clients` staff only.
 

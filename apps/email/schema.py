@@ -724,6 +724,11 @@ class ServiceClientSerializer(serializers.Serializer):
     key_prefix = serializers.CharField()
     allowed_lanes = serializers.ListField(child=serializers.CharField())
     allowed_template_prefixes = serializers.ListField(child=serializers.CharField())
+    allowed_company_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        allow_null=True,
+        help_text='Company ids this key may address. null allows every company. An empty list allows none.',
+    )
     active = serializers.BooleanField()
     last_used_at = serializers.CharField(allow_null=True)
 

@@ -1600,6 +1600,7 @@ class ServiceClientListView(APIView):
                         'key_prefix': row.key_prefix,
                         'allowed_lanes': row.allowed_lanes,
                         'allowed_template_prefixes': row.allowed_template_prefixes,
+                        'allowed_company_ids': row.allowed_company_ids,
                         'active': row.active,
                         'last_used_at': row.last_used_at.isoformat().replace('+00:00', 'Z') if row.last_used_at else None,
                     }

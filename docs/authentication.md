@@ -35,6 +35,8 @@ uv run python manage.py create_service_key --service identity --lanes auth,trans
 
 The command and the POST response print the key once. Callers set `EMAIL_SERVICE_API_KEY`.
 
+`GET /api/v1/service-clients` (staff only) lists every key with its `key_prefix`, lanes, template prefixes, and `allowed_company_ids`. `null` means the key addresses every company, a list means those companies, and an empty list means none. The list never returns the key or its hash.
+
 A POST that omits `allowed_company_ids` allows every company. In Django admin, a new key starts as an empty list, which allows none. Type `null` in that field to allow every company. An empty list stored before this change is migrated to `null`, so those keys keep the scope they already had.
 
 Recommended scopes: identity `auth` and `transactional` with prefix `identity.`; storage and hosting `transactional` with prefixes `storage.` and `hosting.`.
