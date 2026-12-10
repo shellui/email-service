@@ -113,7 +113,8 @@ Sibling services send `Authorization: Bearer` with an `esk_` key. Create one for
 uv run python manage.py create_service_key \
   --service identity \
   --lanes auth,transactional \
-  --prefixes identity.
+  --prefixes identity. \
+  --all-companies
 ```
 
 The command prints the key once. email-service stores a SHA-256 hash and a 12-character prefix. Put the printed value in the caller as `EMAIL_SERVICE_API_KEY`. `EMAIL_SERVICE_URL` defaults to `https://email.shellui.com`. Locally it is `http://localhost:8004`.
