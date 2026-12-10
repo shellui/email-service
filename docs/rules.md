@@ -34,7 +34,7 @@ List, read, create, update, and delete on `/api/v1/rules` are exposed to Shellui
 
 ## Endpoints
 
-Auth: staff or company owner. `company_id` query, or the company on the JWT.
+Auth: staff or company owner, or a service key for the events it declared (see below). `company_id` query, or the company on the JWT.
 
 `GET /api/v1/rules?company_id=42&service=identity`
 
@@ -102,3 +102,20 @@ Enabled rules and no address: `202`, `rule_enabled: true`, `skipped_reason: no_r
 A matching non-auth rule with a recipient still needs a company provider (`409 platform_sender_not_allowed`), unless the company is in `EMAIL_PLATFORM_COMPANY_IDS`. Auth-lane rules keep the platform fallback From `no-reply@shellui.com`.
 
 Direct `POST /api/v1/send` does not read rules.
+
+## Rules managed by a service
+
+A service that declared its events with `PUT /api/v1/catalog/declared` can manage the rules and copies of those events with its own key. The Shellui dashboard uses this: saas-service declares `saas.project.member_invited` and serves the editor for it, so the person editing never needs an email-service token.
+
+The key needs an explicit company list (`create_service_key --allowed-company <id>`). A key that allows every company, or a company outside its list, gets `403 company_not_allowed`.
+
+| Route | What the key can do |
+| --- | --- |
+| `GET`, `POST /api/v1/rules` | List and create rules. The list holds only the key's own events, whatever `service` says. A create for another service's event gets `404 not_found`. |
+| `GET`, `PATCH`, `DELETE /api/v1/rules/{id}` | Only rules whose `service` is the key's service. Any other rule answers `404 not_found`. |
+| `/api/v1/templates/{id}`, its versions, publish, preview, and `send-test` | Only the copy of a rule of the key's events. Any other copy answers `404 template_not_found`. `send-test` needs `to`: the key names the person it acts for. |
+| `GET /api/v1/library`, `GET /api/v1/library/{id}` | Read the designs to start a rule. Creating, changing, and deleting designs stay with people. |
+| `GET /api/v1/auth-link-hosts` | Read the stored list. Changing it stays with people. |
+
+Everything else (provider, broadcasts, newsletters, stats) still needs staff or a company owner.
+

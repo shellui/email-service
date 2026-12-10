@@ -21,6 +21,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [0.13.0] - 2026-12-10
+
+### ✨ Feature
+
+- **Rules managed by a service:** A service key with an explicit company list can now list, create, change and delete the email rules of the events it declared, and edit, publish and test their copies. It also reads the design library and the allowed link hosts. It never reaches another service's rules or copies (`404`), and a key that allows every company gets `403 company_not_allowed`. `send-test` from a key needs `to`. saas-service uses this to serve the Shellui dashboard email editor. See [Email rules](docs/rules.md#rules-managed-by-a-service).
+
+### 🛠 Improvements
+
+- `GET /api/v1/service-clients` (staff only) now returns `allowed_company_ids` for each key, so staff can check a key's company scope without opening Django admin. `null` means every company, a list means those companies, and an empty list means none. The list still never returns the key or its hash.
+
+### 🔒 Security
+
+- `create_service_key` needs an explicit company scope. Pass `--allowed-company <id>` (repeatable) to limit the key to those companies, or `--all-companies` to allow every company. Without either flag, the command refuses to create a key and prints how to choose. With `--all-companies`, it warns on stderr that the key covers every company, and the key stays the last line on stdout. Keys created before this change keep their scope.
+
 ## [0.12.0] - 2026-12-10
 
 ### ✨ Feature

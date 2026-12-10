@@ -392,7 +392,7 @@ class AuthLinkHostTests(TestCase):
         refused = member.put('/api/v1/auth-link-hosts?company_id=40', {'hosts': [APP]}, format='json')
         self.assertEqual(refused.status_code, 403, refused.content)
         service = self._identity()
-        self.assertEqual(service.get('/api/v1/auth-link-hosts?company_id=40').status_code, 401)
+        self.assertEqual(service.get('/api/v1/auth-link-hosts?company_id=40').status_code, 403)
         staff = _owner(1, user_id=9, staff=True, owner=False)
         saved = self._put_hosts(staff, 40, [OTHER])
         self.assertEqual(saved.status_code, 200, saved.content)

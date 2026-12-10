@@ -14,7 +14,14 @@ from rest_framework.views import APIView
 
 from apps.authapi.service_auth import ServicePrincipal
 from apps.email.fallback import usage as fallback_usage
-from apps.email.access import company_from_request, require_admin, require_staff
+from apps.email.access import (
+    company_from_request,
+    is_service,
+    require_admin,
+    require_manager,
+    require_owned_by,
+    require_staff,
+)
 from apps.email.catalog import editor_definitions, get_definition
 from apps.email.declared import declare
 from apps.email.crypto import decrypt_json, email_hmac, encrypt_json, mask_email, mask_secret
@@ -500,7 +507,7 @@ class LibraryListView(APIView):
     def get(self, request):
         try:
             company_id = company_from_request(request)
-            require_admin(request, company_id)
+            require_manager(request, company_id)
         except SendError as exc:
             return error_response(exc, request)
         rows = [ensure_composed(row) for row in visible_library(company_id)]
@@ -551,14 +558,18 @@ class LibraryListView(APIView):
     ),
 )
 class LibraryDetailView(APIView):
-    def _row(self, request, library_id):
+    def _row(self, request, library_id, *, read_only=False):
         company_id = company_from_request(request)
-        require_admin(request, company_id)
+        if read_only:
+            # A service key reads designs to start a rule. It never changes them.
+            require_manager(request, company_id)
+        else:
+            require_admin(request, company_id)
         return library_template(company_id, library_id)
 
     def get(self, request, library_id):
         try:
-            row = ensure_composed(self._row(request, library_id))
+            row = ensure_composed(self._row(request, library_id, read_only=True))
         except SendError as exc:
             return error_response(exc, request)
         return Response(library_detail(row))
@@ -584,8 +595,26 @@ def _company_template(request, template_id):
     template = EmailTemplate.objects.filter(pk=template_id).first()
     if template is None:
         raise SendError(404, 'template_not_found')
-    user = require_admin(request, template.company_id)
+    user = require_manager(request, template.company_id)
+    if is_service(user):
+        # A service key edits only the copy of an event it declared.
+        definition = definition_for(template) if template.kind == EmailTemplate.KIND_EVENT else None
+        if (definition or {}).get('owner_service') != user.service:
+            raise SendError(404, 'template_not_found')
     return template, user
+
+
+def _service_rule_data(user, data):
+    """A service key creates rules only for the events it declared, under its own name."""
+    if not isinstance(data, dict):
+        raise SendError(400, 'validation_failed')
+    definition = get_definition(str(data.get('event_type') or ''))
+    if definition is None:
+        raise SendError(400, 'event_unknown')
+    if str(data.get('service') or user.service) != user.service:
+        raise SendError(404, 'not_found')
+    require_owned_by(user, definition.get('owner_service'))
+    return {**data, 'service': user.service}
 
 
 def _require_editable(template: EmailTemplate) -> None:
@@ -907,7 +936,8 @@ class TemplateTestSendView(APIView):
                 to_email = jwt_email
             else:
                 to_email = str(requested).strip()
-                if not getattr(user, 'is_staff', False) and to_email.lower() != jwt_email.lower():
+                # A service key names the person it acts for. People send only to themselves.
+                if not getattr(user, 'is_staff', False) and not is_service(user) and to_email.lower() != jwt_email.lower():
                     raise SendError(403, 'forbidden')
             if '@' not in to_email:
                 raise SendError(400, 'validation_failed', {'to': ['required']})
@@ -980,12 +1010,15 @@ class RuleListView(APIView):
     def get(self, request):
         try:
             company_id = company_from_request(request)
-            require_admin(request, company_id)
+            user = require_manager(request, company_id)
         except SendError as exc:
             return error_response(exc, request)
         ensure_builtin_rules(company_id)
         rows = EmailRule.objects.filter(company_id=company_id).select_related('template')
         service = str(request.query_params.get('service') or '')
+        if is_service(user):
+            # A service key lists only the rules of its own events.
+            service = user.service
         if service:
             rows = rows.filter(service=service)
         return Response({'company_id': company_id, 'rules': [rule_payload(row) for row in rows]})
@@ -993,8 +1026,13 @@ class RuleListView(APIView):
     def post(self, request):
         try:
             company_id = company_from_request(request)
-            require_admin(request, company_id)
-            rule = create_rule(company_id, request.data, user_id=getattr(request.user, 'user_id', None))
+            user = require_manager(request, company_id)
+            data = request.data
+            user_id = getattr(user, 'user_id', None)
+            if is_service(user):
+                data = _service_rule_data(user, data)
+                user_id = None
+            rule = create_rule(company_id, data, user_id=user_id)
         except SendError as exc:
             return error_response(exc, request)
         return Response(rule_payload(rule), status=201)
@@ -1030,10 +1068,11 @@ class RuleListView(APIView):
 class RuleDetailView(APIView):
     def _rule(self, request, rule_id):
         company_id = company_from_request(request)
-        require_admin(request, company_id)
+        user = require_manager(request, company_id)
         rule = EmailRule.objects.filter(pk=rule_id, company_id=company_id).select_related('template').first()
         if rule is None:
             raise SendError(404, 'not_found')
+        require_owned_by(user, rule.service)
         return rule
 
     def get(self, request, rule_id):
@@ -1263,13 +1302,15 @@ class ProviderView(APIView):
     ),
 )
 class AuthLinkHostsView(APIView):
-    """Extra hostnames a company may use in auth mail. Owners and staff only."""
+    """Extra hostnames a company may use in auth mail. Owners and staff change them."""
 
     def get(self, request):
         try:
             company_id = company_from_request(request)
-            require_admin(request, company_id)
-            refresh_application_hosts(company_id, request.META.get('HTTP_AUTHORIZATION', ''))
+            user = require_manager(request, company_id)
+            if not is_service(user):
+                # Identity answers for a person's token. A service key reads the stored list.
+                refresh_application_hosts(company_id, request.META.get('HTTP_AUTHORIZATION', ''))
         except SendError as exc:
             return error_response(exc, request)
         return Response(auth_link_hosts_payload(company_id))
@@ -1600,6 +1641,7 @@ class ServiceClientListView(APIView):
                         'key_prefix': row.key_prefix,
                         'allowed_lanes': row.allowed_lanes,
                         'allowed_template_prefixes': row.allowed_template_prefixes,
+                        'allowed_company_ids': row.allowed_company_ids,
                         'active': row.active,
                         'last_used_at': row.last_used_at.isoformat().replace('+00:00', 'Z') if row.last_used_at else None,
                     }
