@@ -46,7 +46,7 @@ A key that is not allowed to use a lane receives `403 lane_not_allowed`. A key w
 
 | Credential | Who | What they can call |
 | --- | --- | --- |
-| `esk_` service key | A Shellui service | `/send`, `/send/batch`, `/events`, `/messages/{id}`, `/catalog`, `/catalog/declared`, and identity-only `/privacy/erase` |
+| `esk_` service key | A Shellui service | `/send`, `/send/batch`, `/events`, `/messages/{id}`, `/catalog`, `/catalog/declared`, and identity-only `/privacy/erase`. A key with an explicit company list also manages the rules and copies of the events it declared, see [Rules managed by a service](rules.md#rules-managed-by-a-service). |
 | Identity JWT (RS256, JWKS) | Staff, or a company owner | Admin routes below. `company_id` on the token must match the requested company unless the caller is staff. |
 
 Health is public. Provider webhooks use Svix signatures, not a Bearer token. Delivery counts are `GET /api/v1/stats`. OpenTelemetry export is described in [metrics.md](metrics.md).
