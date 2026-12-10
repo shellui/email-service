@@ -36,6 +36,7 @@ Recommended key scopes:
 | identity | `auth`, `transactional` | `identity.` |
 | storage | `transactional` | `storage.` |
 | hosting | `transactional` | `hosting.` |
+| a service that declares its events | `transactional` | `<service>.` |
 
 A key that is not allowed to use a lane receives `403 lane_not_allowed`. A key whose prefixes do not match the template key receives `403 forbidden`. Leave `allowed_company_ids` unset to allow every company. An empty list allows none and returns `403 company_mismatch`.
 
@@ -45,7 +46,7 @@ A key that is not allowed to use a lane receives `403 lane_not_allowed`. A key w
 
 | Credential | Who | What they can call |
 | --- | --- | --- |
-| `esk_` service key | A Shellui service | `/send`, `/send/batch`, `/events`, `/messages/{id}`, `/catalog`, and identity-only `/privacy/erase` |
+| `esk_` service key | A Shellui service | `/send`, `/send/batch`, `/events`, `/messages/{id}`, `/catalog`, `/catalog/declared`, and identity-only `/privacy/erase` |
 | Identity JWT (RS256, JWKS) | Staff, or a company owner | Admin routes below. `company_id` on the token must match the requested company unless the caller is staff. |
 
 Health is public. Provider webhooks use Svix signatures, not a Bearer token. Delivery counts are `GET /api/v1/stats`. OpenTelemetry export is described in [metrics.md](metrics.md).
@@ -400,7 +401,7 @@ Auth: staff or company owner. `limit` max 200. Addresses are masked (`a***@acme.
 
 `GET /api/v1/catalog`
 
-Auth: service key, staff, or company owner.
+Auth: service key, staff, or company owner. The list has the built-in events, then the events services declared.
 
 ```json
 {
@@ -432,6 +433,11 @@ Auth: service key, staff, or company owner.
 `auth_link_hosts` is the list the editor checks before publish. For a service key it is `EMAIL_AUTH_LINK_HOSTS`. For a company owner or staff member it is that platform list, plus the company's identity application domains, plus its Allowed link hosts. Pass `company_id` (the admin app always does). `rules_allowed` is `false` for auth-lane events: the rule editor must not offer them, and `POST /api/v1/rules` refuses them. `variables[]` items: `token`, `type` (`string` or `url`), `required`, `description` (an i18n key `email.var.<token>`), `example`, `is_url`, and optionally `sensitive` and `allowed_hosts_setting`. A variable with `allowed_hosts_setting: "EMAIL_AUTH_LINK_HOSTS"` must use a host in that company's `auth_link_hosts` list.
 
 `link_token` is the URL variable a design's main link (`{{ action_url }}`) becomes on a copy of this event, empty when the event has no link. `default_template` is the library key used for built-in rules and for direct sends before the company has a copy. Designs are on `GET /api/v1/library` (admin JWT).
+
+
+`PUT /api/v1/catalog/declared`
+
+Auth: service key of a service that is not built in. Body `{"events": [...]}`, up to 50 events. Each key is added or replaced. Response `{"service": "acme", "events": ["acme.project.member_invited"]}`. The fields and checks are in [Declared events](events.md#declared-events). Refusals: `400 validation_failed` with `events.<index>`, `403 forbidden` for a built-in service, a built-in key, or a key outside the key's prefixes, and `403 lane_not_allowed` without the transactional lane.
 
 ## Admin: provider
 
@@ -596,7 +602,7 @@ Email rules are a list, like Shellui Actions webhook rules. The old per-event to
 }
 ```
 
-`content.library_id` is a library template the company can see. email-service copies it onto the event and publishes the copy, named after the event label, with a key such as `company.a1b2c3d4e5f6`, the catalog subject and preheader in the rule language, and `{{ action_url }}` replaced by the event's `link_token`. The response `template_id` is that copy. Optional `service` must match the event's owner service. Several rules on one event are allowed, each with its own copy.
+`content.library_id` is a library template the company can see. email-service copies it onto the event and publishes the copy, named after the event label, with a key such as `company.a1b2c3d4e5f6`, the catalog subject and preheader in the rule language, and `{{ action_url }}` replaced by the event's `link_token`. The response `template_id` is that copy. Optional `service` must match the event's owner service. Several rules on one event are allowed, each with its own copy. On a [declared event](events.md#declared-events), `library_id` may be omitted: the copy then starts from the event's suggested heading, paragraph, and button.
 
 `GET /api/v1/rules/{id}?company_id=42` returns one rule. Unknown id: `404 not_found`.
 

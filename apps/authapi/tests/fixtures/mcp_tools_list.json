@@ -551,11 +551,11 @@
             ]
           },
           "content": {
-            "description": "Template the rule sends. `library_id` is required.",
+            "description": "Template the rule sends. `library_id` is required except on a declared event.",
             "type": "object",
             "properties": {
               "library_id": {
-                "description": "Library template the event copy starts from.",
+                "description": "Library template the event copy starts from. A declared event may omit it to start from its suggested email.",
                 "type": "integer"
               },
               "theme": {
@@ -564,10 +564,7 @@
                 "additionalProperties": true
               }
             },
-            "additionalProperties": false,
-            "required": [
-              "library_id"
-            ]
+            "additionalProperties": false
           }
         },
         "required": [

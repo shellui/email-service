@@ -106,8 +106,11 @@ def _href_allowed(href: str) -> bool:
     return value.lower().startswith(_SAFE_HREF)
 
 
-def _src_allowed(src: str) -> bool:
+def _src_allowed(src: str, url_tokens: frozenset[str] = frozenset()) -> bool:
     value = src.strip()
+    if value in {'{{ ' + token + ' }}' for token in url_tokens}:
+        # A url variable, which a send only accepts as https.
+        return True
     return value.startswith(ASSETS_PREFIX) or value.lower().startswith('https://')
 
 
@@ -119,8 +122,11 @@ def _attr_strings(node: dict) -> Iterator[str]:
                     yield value
 
 
-def validate_document(document) -> dict:
-    """Shape, size, node types, link targets, and image sources. Raises SendError."""
+def validate_document(document, url_tokens: frozenset[str] = frozenset()) -> dict:
+    """Shape, size, node types, link targets, and image sources. Raises SendError.
+
+    ``url_tokens`` are the event's url variables, which may be an image source on their own.
+    """
     if not isinstance(document, dict) or document.get('type') != 'doc':
         raise SendError(400, 'validation_failed', {'document': ['invalid']})
     raw = json.dumps(document, ensure_ascii=False)
@@ -140,7 +146,7 @@ def validate_document(document) -> dict:
             raise SendError(400, 'validation_failed', {'document': ['unsafe_attribute']})
     if any(not _href_allowed(href) for href in links(document)):
         raise SendError(400, 'validation_failed', {'document': ['unsafe_link']})
-    if any(src and not _src_allowed(src) for src in image_sources(document)):
+    if any(src and not _src_allowed(src, url_tokens) for src in image_sources(document)):
         raise SendError(400, 'validation_failed', {'document': ['unsafe_image']})
     return document
 

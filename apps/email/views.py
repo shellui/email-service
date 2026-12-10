@@ -15,7 +15,8 @@ from rest_framework.views import APIView
 from apps.authapi.service_auth import ServicePrincipal
 from apps.email.fallback import usage as fallback_usage
 from apps.email.access import company_from_request, require_admin, require_staff
-from apps.email.catalog import all_definitions, get_definition
+from apps.email.catalog import editor_definitions, get_definition
+from apps.email.declared import declare
 from apps.email.crypto import decrypt_json, email_hmac, encrypt_json, mask_email, mask_secret
 from apps.email.broadcasts import (
     broadcast_payload,
@@ -71,6 +72,8 @@ from apps.email.schema import (
     AuthLinkHostsSerializer,
     AuthLinkHostsWriteSerializer,
     CatalogSerializer,
+    DeclaredCatalogRequestSerializer,
+    DeclaredCatalogResponseSerializer,
     EmailRuleListSerializer,
     EmailRulePatchSerializer,
     EmailRuleSerializer,
@@ -289,6 +292,27 @@ class EventIngestView(APIView):
         return Response(body, status=status)
 
 
+@extend_schema_view(
+    put=extend_schema(
+        tags=['catalog'],
+        operation_id='api_v1_catalog_declared_update',
+        request=DeclaredCatalogRequestSerializer,
+        responses={200: DeclaredCatalogResponseSerializer, **_API_ERRORS},
+    ),
+)
+class DeclaredCatalogView(APIView):
+    """A service key stores its own events. See ``apps.email.declared``."""
+
+    def put(self, request):
+        if not isinstance(request.user, ServicePrincipal):
+            return error_response(SendError(401, 'unauthorized'), request)
+        try:
+            keys = declare(request.user, request.data)
+        except SendError as exc:
+            return error_response(exc, request)
+        return Response({'service': request.user.service, 'events': keys})
+
+
 def _can_read_message(user, message: Message) -> bool:
     if isinstance(user, ServicePrincipal):
         return message.service == user.service and user.allows_company(message.company_id)
@@ -421,7 +445,7 @@ class CatalogView(APIView):
         user = request.user
         if isinstance(user, ServicePrincipal) or getattr(user, 'is_staff', False) or getattr(user, 'is_company_owner', False):
             events = []
-            for row in all_definitions():
+            for row in editor_definitions():
                 if not row.get('company_editable', True):
                     # Built-in copy that only identity sends directly. Not offered to editors.
                     continue
