@@ -14,7 +14,7 @@ from apps.email.catalog import (
     get_definition,
     newsletter_confirmation_definition,
 )
-from apps.email.builtin_auth import builtin_content, is_builtin_only
+from apps.email.builtin_auth import builtin_content, is_builtin_only, simple_document
 from apps.email.document import adapt_to_event, validate_document
 from apps.email.library import library_template, set_head
 from apps.email.models import EmailRule, EmailTemplate, LibraryTemplate, TemplateVersion
@@ -108,7 +108,9 @@ def definition_for(template: EmailTemplate) -> dict | None:
 
 
 def _validated_content(definition: dict | None, document, subject: str, preheader: str) -> dict:
-    document = validate_document(document)
+    variables = (definition or {}).get('variables') or []
+    url_tokens = frozenset(item['token'] for item in variables if item.get('type') == 'url')
+    document = validate_document(document, url_tokens)
     try:
         document_tokens(document, subject, preheader)
     except SubstitutionError as exc:
@@ -234,35 +236,65 @@ def _suggested(definition: dict, language: str) -> dict:
     return languages.get(language) or languages['en']
 
 
+def simple_copy(definition: dict, language: str, variables: dict | None = None) -> dict | None:
+    """The document a declared event suggests, if it has one.
+
+    With ``variables`` (send time), the image and the button are left out when their URL is empty.
+    """
+    pack = _suggested(definition, language)
+    if not pack.get('heading') or not pack.get('paragraph'):
+        return None
+    link_token = definition.get('link_token') or ''
+    image_token = definition.get('image_token') or ''
+    if variables is not None:
+        image_token = image_token if str(variables.get(image_token) or '').strip() else ''
+    return simple_document(
+        pack,
+        link_token,
+        with_link=variables is None or bool(str(variables.get(link_token) or '').strip()),
+        image_token=image_token,
+    )
+
+
 def create_copy(
     *,
     company_id: int,
-    source: LibraryTemplate,
+    source: LibraryTemplate | None,
     definition: dict,
     language: str,
     theme=None,
     user_id: int | None = None,
 ) -> EmailTemplate:
-    """A published copy of ``source``. It keeps the source's theme, or else takes ``theme``."""
+    """A published copy of ``source``. It keeps the source's theme, or else takes ``theme``.
+
+    Without ``source`` the copy starts from the event's suggested document (``simple_copy``).
+    """
     if is_builtin_only(definition):
         # Shellui writes this copy. A company never gets one to edit.
         raise SendError(400, 'auth_event_rule_forbidden', {'event_type': ['built_in_copy']})
     pack = _suggested(definition, language)
+    document = (
+        adapt_to_event(source.document, definition, company_id=company_id)
+        if source is not None
+        else simple_copy(definition, language)
+    )
+    if document is None:
+        raise SendError(400, 'validation_failed', {'content': ['library_id_required']})
     template = EmailTemplate.objects.create(
         template_key='company.' + secrets.token_hex(6),
         company_id=company_id,
         language=language if language in definition['languages'] else 'en',
         name=definition['label'][:120],
         event_type=definition['event_type'],
-        source_key=source.key,
-        set=source.set,
+        source_key=source.key if source is not None else '',
+        set=source.set if source is not None else '',
     )
     version = create_version(
         template,
-        document=adapt_to_event(source.document, definition, company_id=company_id),
+        document=document,
         subject=pack['subject'],
         preheader=pack.get('preheader') or '',
-        theme=source.theme or theme,
+        theme=(source.theme if source is not None else None) or theme,
         user_id=user_id,
     )
     publish_version(template, version)
@@ -386,9 +418,15 @@ def create_rule(company_id: int, data: dict, *, user_id: int | None = None) -> E
     newsletter_id = _newsletter_id(company_id, event_type, data.get('newsletter_id'))
     enabled = True if data.get('enabled') is None else bool(data.get('enabled'))
     content = data.get('content')
-    if not isinstance(content, dict) or content.get('library_id') in (None, ''):
+    if not isinstance(content, dict):
         raise SendError(400, 'validation_failed', {'content': ['library_id_required']})
-    source = library_template(company_id, content.get('library_id'))
+    if content.get('library_id') in (None, ''):
+        # Only an event that suggests its own document may start without a design.
+        if simple_copy(definition, language or 'en') is None:
+            raise SendError(400, 'validation_failed', {'content': ['library_id_required']})
+        source = None
+    else:
+        source = library_template(company_id, content.get('library_id'))
     theme = clean_theme(content.get('theme'))
     with transaction.atomic():
         template = create_copy(
@@ -465,12 +503,16 @@ def _swap_suggested(definition: dict | None, subject: str, preheader: str, langu
     return subject, preheader
 
 
-def default_content(definition: dict, language: str) -> dict:
+def default_content(definition: dict, language: str, variables: dict | None = None) -> dict:
     """The event's default design, for sends that have no company copy yet."""
-    source = _default_source(definition)
     pack = _suggested(definition, language)
     preheader = pack.get('preheader') or ''
-    html, text = compose(adapt_to_event(source.document, definition), head=set_head(source.set), preheader=preheader)
+    document = simple_copy(definition, language, variables)
+    if document is not None:
+        html, text = compose(document, preheader=preheader)
+    else:
+        source = _default_source(definition)
+        html, text = compose(adapt_to_event(source.document, definition), head=set_head(source.set), preheader=preheader)
     return {
         'subject': pack['subject'],
         'preheader': preheader,
@@ -577,4 +619,4 @@ def content_for_event(company_id: int, definition: dict, language: str, variable
     )
     if template is not None:
         return content_for_template(template, language)
-    return default_content(definition, language)
+    return default_content(definition, language, variables)
