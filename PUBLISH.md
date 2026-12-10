@@ -159,7 +159,7 @@ The container applies migrations, which also sync the built-in library designs, 
 1. Create a service key on email-service:
 
    ```bash
-   python manage.py create_service_key --service identity --lanes auth,transactional --prefixes identity.
+   python manage.py create_service_key --service identity --lanes auth,transactional --prefixes identity. --all-companies
    ```
 
 2. On identity-service, set `EMAIL_SERVICE_API_KEY` to the printed `esk_` value, and `EMAIL_SERVICE_URL` when email-service is not at `https://email.shellui.com`.

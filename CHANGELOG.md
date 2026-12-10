@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🔒 Security
+
+- `create_service_key` needs an explicit company scope. Pass `--allowed-company <id>` (repeatable) to limit the key to those companies, or `--all-companies` to allow every company. Without either flag, the command refuses to create a key and prints how to choose. With `--all-companies`, it warns on stderr that the key covers every company, and the key stays the last line on stdout. Keys created before this change keep their scope.
+
 ## [0.12.0] - 2026-12-10
 
 ### ✨ Feature

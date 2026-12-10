@@ -28,12 +28,14 @@ Issue a key as staff:
 or:
 
 ```bash
-uv run python manage.py create_service_key --service identity --lanes auth,transactional --prefixes identity.
+uv run python manage.py create_service_key --service identity --lanes auth,transactional --prefixes identity. --all-companies
 ```
+
+`create_service_key` needs an explicit company scope. Repeat `--allowed-company <id>` to limit the key to those companies, or pass `--all-companies` to allow every company. Without either flag, the command refuses to create a key. With `--all-companies`, it prints a warning that the key covers every company.
 
 The command and the POST response print the key once. Callers set `EMAIL_SERVICE_API_KEY`.
 
-`create_service_key` and a POST that omits `allowed_company_ids` allow every company. In Django admin, a new key starts as an empty list, which allows none. Type `null` in that field to allow every company. An empty list stored before this change is migrated to `null`, so those keys keep the scope they already had.
+A POST that omits `allowed_company_ids` allows every company. In Django admin, a new key starts as an empty list, which allows none. Type `null` in that field to allow every company. An empty list stored before this change is migrated to `null`, so those keys keep the scope they already had.
 
 Recommended scopes: identity `auth` and `transactional` with prefix `identity.`; storage and hosting `transactional` with prefixes `storage.` and `hosting.`.
 
