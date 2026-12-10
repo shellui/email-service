@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### ✨ Feature
+
+- A service with its own service key declares its events with `PUT /api/v1/catalog/declared`, so email-service keeps no list of that service's events. Each event names its key (under the service's own name and the key's template prefixes), a label, its variables, and a suggested email per language (`en` required, `fr` optional): subject, preheader, heading, one paragraph, and a button to the first required `url` variable, with an optional image (`image_token`, such as a logo) above the heading. Declared events are always on the transactional lane. They appear in `GET /api/v1/catalog`, take email rules and company copies, and send with `POST /api/v1/send` or `POST /api/v1/events` like a built-in event. Built-in services (identity, storage, hosting, email) cannot declare events.
+- A send with no company copy for a declared event uses its suggested email. A rule on a declared event may omit `content.library_id`, and its copy then starts from that suggested email instead of a library design.
+- An email copy may use one of its event's `url` variables as an image source (`{{ project_logo_url }}`). The send still refuses a value that is not `https`.
+
 ## [0.11.5] - 2026-12-06
 
 ### 🐛 Bug Fixes

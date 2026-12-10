@@ -557,3 +557,22 @@ class FallbackUsage(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['company_id', 'day'], name='email_fallback_usage_unique')]
+
+
+class DeclaredEvent(models.Model):
+    """An event a service declared for itself with ``PUT /api/v1/catalog/declared``.
+
+    ``definition`` has the same shape as a built-in row in ``apps.email.catalog``. It is
+    always on the transactional lane, so a declared event never sends sign-in mail.
+    """
+
+    key = models.CharField(max_length=128, unique=True)
+    service = models.CharField(max_length=64, db_index=True)
+    definition = models.JSONField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['key']
+
+    def __str__(self) -> str:
+        return self.key

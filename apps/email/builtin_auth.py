@@ -77,10 +77,14 @@ def is_builtin_only(definition: dict | None) -> bool:
     return bool(definition) and not definition.get('company_editable', True)
 
 
-def builtin_document(definition: dict, language: str, *, with_link: bool = True) -> dict:
-    copy = COPY[definition['key']]
-    strings = copy.get(language) or copy['en']
-    content = [
+def simple_document(
+    strings: dict, link_token: str = '', *, with_link: bool = True, image_token: str = ''
+) -> dict:
+    """An optional image (``image_token``), a heading, one paragraph, and a button to ``link_token``."""
+    content = []
+    if image_token:
+        content.append({'type': 'image', 'attrs': {'src': '{{ ' + image_token + ' }}', 'width': 64, 'alt': ''}})
+    content += [
         {
             'type': 'heading',
             'attrs': {'level': 1, 'style': _HEADING_STYLE},
@@ -92,7 +96,6 @@ def builtin_document(definition: dict, language: str, *, with_link: bool = True)
             'content': [{'type': 'text', 'text': strings['paragraph']}],
         },
     ]
-    link_token = LINK_VARIABLE.get(definition['key']) or ''
     if with_link and link_token and strings.get('button'):
         content.append(
             {
@@ -102,6 +105,12 @@ def builtin_document(definition: dict, language: str, *, with_link: bool = True)
             }
         )
     return {'type': 'doc', 'content': content}
+
+
+def builtin_document(definition: dict, language: str, *, with_link: bool = True) -> dict:
+    copy = COPY[definition['key']]
+    strings = copy.get(language) or copy['en']
+    return simple_document(strings, LINK_VARIABLE.get(definition['key']) or '', with_link=with_link)
 
 
 def builtin_content(definition: dict, language: str, variables: dict | None = None) -> dict:

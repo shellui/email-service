@@ -287,6 +287,49 @@ class CatalogSerializer(serializers.Serializer):
     events = CatalogEventSerializer(many=True)
 
 
+class DeclaredVariableSerializer(serializers.Serializer):
+    token = serializers.RegexField(r'^[a-z][a-z0-9_]{0,63}$')
+    type = serializers.ChoiceField(choices=('string', 'number', 'url'), required=False, default='string')
+    required = serializers.BooleanField(required=False, default=False)
+    example = serializers.CharField(required=False, allow_blank=True, max_length=200)
+
+
+class DeclaredCopySerializer(serializers.Serializer):
+    subject = serializers.CharField(max_length=200)
+    preheader = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    heading = serializers.CharField(max_length=200)
+    paragraph = serializers.CharField(max_length=1000)
+    button = serializers.CharField(required=False, allow_blank=True, max_length=60)
+
+
+class DeclaredEventSerializer(serializers.Serializer):
+    key = serializers.CharField(
+        max_length=128, help_text="`<service>.<noun>.<verb>`, under the key's own service and template prefixes."
+    )
+    label = serializers.CharField(max_length=120, help_text='Name shown to editors.')
+    description = serializers.CharField(required=False, allow_blank=True, max_length=300)
+    variables = DeclaredVariableSerializer(many=True, required=False)
+    image_token = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text='A declared `url` variable shown as an image above the heading, such as a logo.',
+    )
+    languages = serializers.DictField(
+        child=DeclaredCopySerializer(),
+        help_text='Suggested email per language (`en` required, `fr` optional): a heading, one paragraph, '
+        'and a button to the first required `url` variable.',
+    )
+
+
+class DeclaredCatalogRequestSerializer(serializers.Serializer):
+    events = DeclaredEventSerializer(many=True, help_text='Up to 50 events. Each key is added or replaced.')
+
+
+class DeclaredCatalogResponseSerializer(serializers.Serializer):
+    service = serializers.CharField()
+    events = serializers.ListField(child=serializers.CharField())
+
+
 class LibrarySetSerializer(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
@@ -446,7 +489,10 @@ class TestSendResponseSerializer(serializers.Serializer):
 
 
 class EmailRuleContentSerializer(serializers.Serializer):
-    library_id = serializers.IntegerField(help_text='Library template the event copy starts from.')
+    library_id = serializers.IntegerField(
+        required=False,
+        help_text='Library template the event copy starts from. A declared event may omit it to start from its suggested email.',
+    )
     theme = serializers.JSONField(
         required=False,
         help_text=THEME_HELP + ' Used when the library template has none.',
@@ -498,7 +544,7 @@ class EmailRuleWriteSerializer(serializers.Serializer):
     newsletter_id = serializers.IntegerField(
         required=False, allow_null=True, help_text='`email.newsletter.*` rules only: one newsletter list, or null for every list.'
     )
-    content = EmailRuleContentSerializer(help_text='Template the rule sends. `library_id` is required.')
+    content = EmailRuleContentSerializer(help_text='Template the rule sends. `library_id` is required except on a declared event.')
 
 
 class EmailRulePatchSerializer(serializers.Serializer):

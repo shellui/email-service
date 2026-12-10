@@ -1,7 +1,7 @@
 ---
 title: Events catalog
 sidebar_label: Events catalog
-description: Catalog events for identity, storage, and hosting, and which ones send without a company rule.
+description: Catalog events for identity, storage, and hosting, events other services declare, and which ones send without a company rule.
 ---
 
 # Events catalog
@@ -55,5 +55,44 @@ Login events `identity.auth.login.succeeded` and `identity.auth.login.failed` ar
 | `email.newsletter.requested` | transactional | disabled | email-service's own event, sent in process. Static recipients only. |
 | `email.newsletter.confirmed` | transactional | disabled | Same. |
 | `email.newsletter.unsubscribed` | transactional | disabled | Same. |
+
+## Declared events
+
+A service that is not built in (identity, storage, hosting, and email are) declares its own events. email-service then holds no list of that service's events. Call `PUT /api/v1/catalog/declared` with the service key:
+
+```json
+{
+  "events": [
+    {
+      "key": "acme.project.member_invited",
+      "label": "Project invitation",
+      "variables": [
+        { "token": "project_name", "required": true, "example": "Atlas" },
+        { "token": "invitation_url", "type": "url", "required": true, "example": "https://app.acme.com/" },
+        { "token": "project_logo_url", "type": "url", "example": "https://app.acme.com/logo.png" }
+      ],
+      "image_token": "project_logo_url",
+      "languages": {
+        "en": {
+          "subject": "Join {{ project_name }}",
+          "preheader": "",
+          "heading": "You're invited to {{ project_name }}",
+          "paragraph": "Sign in with this email address to accept.",
+          "button": "Open"
+        }
+      }
+    }
+  ]
+}
+```
+
+- The key is `<service>.<noun>.<verb>`, starts with the key's own service name, and must match one of its `allowed_template_prefixes`. A built-in key is refused (`403 forbidden`).
+- Variable types are `string`, `number`, and `url`. The first required `url` variable is the event's `link_token`.
+- Optional `image_token` names a `url` variable shown as a 64 px image above the heading, such as a logo. Any copy of the event may use a `url` variable as an image source. A send refuses a value that is not `https` (`variable_url_not_allowed`).
+- `en` is required and `fr` is optional. Subject, heading, and paragraph are required. The copy may only use the declared variables and `recipient_email`.
+- Every declared event is on the transactional lane, so the key needs `transactional` in `allowed_lanes`.
+- Call it again whenever the definition changes, for example on each start. Each key is added or replaced. A key the service stops sending stays stored, so its rules keep working.
+
+A declared event then works like a built-in transactional event. It is listed by `GET /api/v1/catalog` with its service, takes email rules and company copies, and sends with `POST /api/v1/send` or `POST /api/v1/events`. Before a company has a copy, a send uses the suggested email: the image, the heading, the paragraph, and a button to `link_token`. The image and the button are left out when their variable is empty. A rule on a declared event may omit `content.library_id` to start its copy from that suggested email.
 
 Source files: `defaults/<service>/<event>/` (`definition.json` with `link_token` and `default_template`, `subjects.json`, and `en.json` / `fr.json` with the subject and preheader), generated from the catalog by `export_defaults` in `apps/email/catalog.py`.

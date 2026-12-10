@@ -1,4 +1,6 @@
-"""Email events for identity, storage, and hosting: variables, lane, suggested subject and preheader.
+"""Built-in email events for identity, storage, and hosting: variables, lane, suggested subject and preheader.
+
+Other services declare their own events at run time. See ``apps.email.declared``.
 
 Each event names the library design a new copy starts from (``default_template``)
 and, when it carries a link, the URL token that ``{{ action_url }}`` becomes
@@ -691,16 +693,29 @@ _BY_KEY = {row['key']: row for row in all_definitions()}
 
 
 def get_definition(template_key: str) -> dict[str, Any] | None:
-    return _BY_KEY.get(template_key)
+    """A built-in event, else one a service declared (``apps.email.declared``)."""
+    row = _BY_KEY.get(template_key)
+    if row is not None or not template_key:
+        return row
+    from apps.email.models import DeclaredEvent
+
+    return DeclaredEvent.objects.filter(key=template_key).values_list('definition', flat=True).first()
+
+
+def editor_definitions() -> list[dict[str, Any]]:
+    """Built-in events, then declared ones. What the catalog API lists."""
+    from apps.email.models import DeclaredEvent
+
+    return [*all_definitions(), *DeclaredEvent.objects.values_list('definition', flat=True)]
 
 
 def catalog_event_types() -> tuple[str, ...]:
-    """Every catalog event id, including auth-lane events."""
+    """Every built-in event id, including auth-lane events."""
     return tuple(row['event_type'] for row in all_definitions() if row.get('event_type'))
 
 
 def rule_event_types() -> tuple[str, ...]:
-    """Event ids a company may attach to a new email rule. Auth-lane events are refused."""
+    """Built-in event ids a company may attach to a new email rule. Auth-lane events are refused."""
     return tuple(
         row['event_type']
         for row in all_definitions()

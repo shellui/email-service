@@ -49,7 +49,7 @@ Creates any missing built-in rules, then returns `{company_id, rules}`. Order is
 }
 ```
 
-`content.library_id` is a library template the company can see: a built-in or one of its own (`GET /api/v1/library`). email-service copies that design onto the event, publishes it, and links it. The copy is named with the event label and uses the catalog subject and preheader in the rule's language. The response `template_id` is the copy the editor opens. Two rules never share a copy.
+`content.library_id` is a library template the company can see: a built-in or one of its own (`GET /api/v1/library`). email-service copies that design onto the event, publishes it, and links it. The copy is named with the event label and uses the catalog subject and preheader in the rule's language. The response `template_id` is the copy the editor opens. Two rules never share a copy. On a [declared event](events.md#declared-events), `library_id` may be omitted: the copy then starts from the event's suggested heading, paragraph, and button.
 
 Optional fields: `service` (must own the event), `enabled` (default `true`), `recipient_mode` (default `hints`), `static_recipients`, `language`, `newsletter_id`.
 
