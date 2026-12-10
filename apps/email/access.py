@@ -29,6 +29,34 @@ def require_admin(request, company_id, *, allow_platform: bool = False):
     raise SendError(403, 'forbidden')
 
 
+def require_manager(request, company_id):
+    """
+    Admin scope, or a service key for a company on its explicit company list.
+
+    A service key manages only rules and templates of the events it declared. Callers
+    check that ownership with ``require_owned_by`` once they hold the row. A key
+    without an explicit company list never manages anything.
+    """
+    user = request.user
+    if not isinstance(user, ServicePrincipal):
+        return require_admin(request, company_id)
+    if company_id is None:
+        raise SendError(400, 'validation_failed', {'company_id': ['required']})
+    if user.allowed_company_ids is None or not user.allows_company(company_id):
+        raise SendError(403, 'company_not_allowed')
+    return user
+
+
+def require_owned_by(user, owner_service: str | None) -> None:
+    """A service key reaches only its own events. Anything else looks absent."""
+    if isinstance(user, ServicePrincipal) and owner_service != user.service:
+        raise SendError(404, 'not_found')
+
+
+def is_service(user) -> bool:
+    return isinstance(user, ServicePrincipal)
+
+
 def require_staff(request):
     user = request.user
     if not user or not getattr(user, 'is_authenticated', False) or isinstance(user, ServicePrincipal):
