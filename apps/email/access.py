@@ -34,8 +34,9 @@ def require_manager(request, company_id):
     Admin scope, or a service key for a company on its explicit company list.
 
     A service key manages only rules and templates of the events it declared. Callers
-    check that ownership with ``require_owned_by`` once they hold the row. A key
-    without an explicit company list never manages anything.
+    check that ownership with ``require_owned_by`` on the stored service and again
+    on the catalog event's ``owner_service`` once they hold the row. A key without
+    an explicit company list never manages anything.
     """
     user = request.user
     if not isinstance(user, ServicePrincipal):

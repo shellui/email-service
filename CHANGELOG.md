@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🔒 Security
+
+- A scoped service key can send at most `EMAIL_SERVICE_TEST_SEND_DAILY_LIMIT` template tests per UTC day (default 50). The next `POST /api/v1/templates/{id}/send-test` returns `429 rate_limited`. The log stores a masked recipient (`j***@example.com`), the service client id, and the template id.
+- A service key can read or change a rule only when the stored `service` and the catalog event `owner_service` are both that key's service. A stale `service` value leaves that other event closed.
+
 ## [0.13.0] - 2026-12-10
 
 ### ✨ Feature

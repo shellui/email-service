@@ -167,6 +167,7 @@ When `DEBUG=false` and the chosen fallback has no credentials, `manage.py check`
 | `EMAIL_RECIPIENT_AUTH_WINDOW_SECONDS` | `600` | Window for that cap |
 | `EMAIL_COMPANY_AUTH_LIMIT` | `30` | Auth messages per company |
 | `EMAIL_COMPANY_AUTH_WINDOW_SECONDS` | `60` | Window for the company auth cap |
+| `EMAIL_SERVICE_TEST_SEND_DAILY_LIMIT` | `50` | Template test sends per scoped service key per UTC day. Over the cap, `POST /api/v1/templates/{id}/send-test` returns `429 rate_limited`. `0` means no limit |
 | `EMAIL_COMPANY_TRANSACTIONAL_PER_HOUR` | `1000` | Transactional messages per company per hour |
 | `EMAIL_MESSAGE_RETENTION_DAYS` | `30` | Message rows deleted by `purge_expired_data` |
 | `EMAIL_IDEMPOTENCY_HOURS` | `24` | How long a repeated `idempotency_key` replays |

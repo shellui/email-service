@@ -679,6 +679,8 @@ EMAIL_RECIPIENT_AUTH_WINDOW_SECONDS = _env_int('EMAIL_RECIPIENT_AUTH_WINDOW_SECO
 # Company-wide auth budget so one tenant cannot fill the auth worker past the magic-link TTL.
 EMAIL_COMPANY_AUTH_LIMIT = _env_int('EMAIL_COMPANY_AUTH_LIMIT', 30)
 EMAIL_COMPANY_AUTH_WINDOW_SECONDS = _env_int('EMAIL_COMPANY_AUTH_WINDOW_SECONDS', 60)
+# Template test sends from one scoped service key. 0 means no limit. The counter resets at 00:00 UTC.
+EMAIL_SERVICE_TEST_SEND_DAILY_LIMIT = _env_int('EMAIL_SERVICE_TEST_SEND_DAILY_LIMIT', 50)
 # Longer than the SMTP (15s) and Resend (10s) provider timeouts.
 EMAIL_SEND_LEASE_SECONDS = _env_int('EMAIL_SEND_LEASE_SECONDS', 120)
 EMAIL_PLATFORM_COMPANY_IDS = []

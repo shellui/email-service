@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.authapi.principal import EmailPrincipal
 from apps.email.crypto import encrypt_json
 from apps.email.keys import issue_service_key
-from apps.email.models import CompanyProvider, EmailRule, LibraryTemplate
+from apps.email.models import CompanyProvider, EmailRule, EmailTemplate, LibraryTemplate, ServiceClient, TemplateVersion
 from apps.providers.registry import fake_provider
 
 COMPANY = 5
@@ -172,3 +173,116 @@ class ServiceManagedRuleTests(TestCase):
         self.assertEqual(hosts.status_code, 200, hosts.content)
         changed = self.acme.put(f'/api/v1/auth-link-hosts?company_id={COMPANY}', {'hosts': []}, format='json')
         self.assertEqual(changed.status_code, 401)
+
+    def _open_draft(self, template_id):
+        response = self.acme.post(
+            f'/api/v1/templates/{template_id}/versions',
+            {'subject': 'Join {{ project_name }} today', 'document': _paragraph('Hello {{ project_name }}')},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        return response
+
+    @override_settings(EMAIL_SERVICE_TEST_SEND_DAILY_LIMIT=2)
+    def test_service_test_send_stops_at_the_daily_cap(self):
+        cache.clear()
+        template_id = self._create().json()['template_id']
+        self._open_draft(template_id)
+        url = f'/api/v1/templates/{template_id}/send-test'
+        body = {'to': 'operator@acme.com'}
+        for _ in range(2):
+            sent = self.acme.post(url, body, format='json')
+            self.assertEqual(sent.status_code, 200, sent.content)
+        blocked = self.acme.post(url, body, format='json')
+        self.assertEqual(blocked.status_code, 429)
+        self.assertEqual(blocked.json()['error_code'], 'rate_limited')
+        self.assertNotIn('detail', blocked.json())
+        self.assertNotIn('message', blocked.json())
+        self.assertEqual(len(fake_provider().sent), 2)
+
+        # A second key for the same service has its own budget.
+        other = _key()
+        again = other.post(url, body, format='json')
+        self.assertEqual(again.status_code, 200, again.content)
+
+    def test_service_test_send_logs_a_masked_recipient(self):
+        template_id = self._create().json()['template_id']
+        self._open_draft(template_id)
+        client_id = ServiceClient.objects.get(service='acme').pk
+        with self.assertLogs('apps.email.views', level='INFO') as logs:
+            sent = self.acme.post(
+                f'/api/v1/templates/{template_id}/send-test',
+                {'to': 'operator@acme.com'},
+                format='json',
+            )
+        self.assertEqual(sent.status_code, 200, sent.content)
+        text = '\n'.join(logs.output)
+        self.assertIn('o***@acme.com', text)
+        self.assertNotIn('operator@acme.com', text)
+        self.assertIn(f'client_id={client_id}', text)
+        self.assertIn(f'template_id={template_id}', text)
+
+    def test_service_key_cannot_open_a_rule_whose_event_owner_differs(self):
+        created = self._create(client=self.owner, event_type='hosting.deployment.failed')
+        self.assertEqual(created.status_code, 201, created.content)
+        rule = created.json()
+        EmailRule.objects.filter(pk=rule['id']).update(service='acme')
+
+        listed = self.acme.get(f'/api/v1/rules?company_id={COMPANY}')
+        self.assertEqual(listed.status_code, 200, listed.content)
+        self.assertNotIn(rule['id'], [row['id'] for row in listed.json()['rules']])
+
+        detail = self.acme.get(f'/api/v1/rules/{rule["id"]}?company_id={COMPANY}')
+        self.assertEqual(detail.status_code, 404)
+        self.assertEqual(detail.json()['error_code'], 'not_found')
+        patched = self.acme.patch(
+            f'/api/v1/rules/{rule["id"]}?company_id={COMPANY}', {'enabled': False}, format='json'
+        )
+        self.assertEqual(patched.status_code, 404)
+        self.assertEqual(patched.json()['error_code'], 'not_found')
+        deleted = self.acme.delete(f'/api/v1/rules/{rule["id"]}?company_id={COMPANY}')
+        self.assertEqual(deleted.status_code, 404)
+        self.assertEqual(deleted.json()['error_code'], 'not_found')
+
+        stored = EmailRule.objects.get(pk=rule['id'])
+        self.assertTrue(stored.enabled)
+        self.assertEqual(stored.service, 'acme')
+        owner_detail = self.owner.get(f'/api/v1/rules/{rule["id"]}?company_id={COMPANY}')
+        self.assertEqual(owner_detail.status_code, 200, owner_detail.content)
+
+    def test_service_key_cannot_touch_another_companys_template(self):
+        other = APIClient()
+        other.force_authenticate(
+            user=EmailPrincipal(user_id=9, company_id=6, email='owner@other.test', is_company_owner=True)
+        )
+        created = other.post(
+            '/api/v1/rules?company_id=6',
+            {'event_type': 'acme.project.invited', 'content': {'library_id': self._library_id()}},
+            format='json',
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        template_id = created.json()['template_id']
+        template = EmailTemplate.objects.get(pk=template_id)
+        self.assertEqual(template.company_id, 6)
+        versions = TemplateVersion.objects.filter(template_id=template_id).count()
+        sent_before = len(fake_provider().sent)
+
+        read = self.acme.get(f'/api/v1/templates/{template_id}?company_id={COMPANY}')
+        self.assertEqual(read.status_code, 403)
+        self.assertEqual(read.json()['error_code'], 'company_not_allowed')
+        edited = self.acme.post(
+            f'/api/v1/templates/{template_id}/versions?company_id={COMPANY}',
+            {'subject': 'Taken', 'document': _paragraph('Taken')},
+            format='json',
+        )
+        self.assertEqual(edited.status_code, 403)
+        self.assertEqual(edited.json()['error_code'], 'company_not_allowed')
+        tested = self.acme.post(
+            f'/api/v1/templates/{template_id}/send-test?company_id={COMPANY}',
+            {'to': 'operator@acme.com'},
+            format='json',
+        )
+        self.assertEqual(tested.status_code, 403)
+        self.assertEqual(tested.json()['error_code'], 'company_not_allowed')
+        self.assertEqual(TemplateVersion.objects.filter(template_id=template_id).count(), versions)
+        self.assertEqual(len(fake_provider().sent), sent_before)
