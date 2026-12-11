@@ -111,9 +111,9 @@ The key needs an explicit company list (`create_service_key --allowed-company <i
 
 | Route | What the key can do |
 | --- | --- |
-| `GET`, `POST /api/v1/rules` | List and create rules. The list holds only the key's own events, whatever `service` says. A create for another service's event gets `404 not_found`. |
-| `GET`, `PATCH`, `DELETE /api/v1/rules/{id}` | Only rules whose `service` is the key's service. Any other rule answers `404 not_found`. |
-| `/api/v1/templates/{id}`, its versions, publish, preview, and `send-test` | Only the copy of a rule of the key's events. Any other copy answers `404 template_not_found`. `send-test` needs `to`: the key names the person it acts for. |
+| `GET`, `POST /api/v1/rules` | List and create rules. The list holds only events whose catalog `owner_service` is the key's service, whatever `service` says. A stored `service` that does not match that owner is left out. A create for another service's event gets `404 not_found`. |
+| `GET`, `PATCH`, `DELETE /api/v1/rules/{id}` | The stored `service` and the catalog `owner_service` must both be the key's service. Any other rule answers `404 not_found`. |
+| `/api/v1/templates/{id}`, its versions, publish, preview, and `send-test` | Only the copy of a rule of the key's events, and only for a company on the key's list. Any other copy answers `404 template_not_found`. A copy that belongs to another company answers `403 company_not_allowed`. `send-test` needs `to`: the key names the person it acts for. A key may send `EMAIL_SERVICE_TEST_SEND_DAILY_LIMIT` tests per UTC day (default 50, `0` for no cap). The next send returns `429 rate_limited`. |
 | `GET /api/v1/library`, `GET /api/v1/library/{id}` | Read the designs to start a rule. Creating, changing, and deleting designs stay with people. |
 | `GET /api/v1/auth-link-hosts` | Read the stored list. Changing it stays with people. |
 

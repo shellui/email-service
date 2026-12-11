@@ -86,7 +86,9 @@ The admin lists "Template colors" and every theme of Settings > Appearance, usin
 
 `POST /api/v1/templates/{id}/render-preview` composes HTML and plain text with placeholders substituted. It does not enqueue mail. Send optional `document`, `variables`, or `number` (version). See [Shellui MCP](mcp.md#calling-render-preview).
 
-`POST /api/v1/templates/{id}/send-test` sends the posted `subject`, `preheader`, `document`, and `theme` (composed on the fly) or, without a document, the latest draft, to the caller or to `to` for staff.
+`POST /api/v1/templates/{id}/send-test` sends the posted `subject`, `preheader`, `document`, and `theme` (composed on the fly) or, without a document, the latest draft, to the caller or to `to` for staff. A service key must set `to`.
+
+A scoped service key may send `EMAIL_SERVICE_TEST_SEND_DAILY_LIMIT` tests per UTC day (default 50). Set `0` for no cap. The next send returns `429` with `error_code` `rate_limited`. The log stores the service client id, the template id, and a masked recipient such as `j***@example.com`.
 
 Template list, read, version, publish, render-preview, and send-test are Shellui MCP tools when `x-mcp` is set on the operation in OpenAPI. See [Shellui MCP](mcp.md).
 
