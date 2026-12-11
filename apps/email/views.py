@@ -171,6 +171,7 @@ from apps.email.service import (
     assets_url,
     platform_fallback_configured,
     send_test_message,
+    _rate_allow,
     _url_tokens,
 )
 from apps.email.stats import company_stats
@@ -978,12 +979,37 @@ class TemplateTestSendView(APIView):
             text, _missing_text = substitute(
                 text, variables, html=False, url_tokens=url_tokens, allow_http_localhost=settings.DEBUG
             )
+            _service_test_send_cap(user)
             result = send_test_message(company_id=company_id, to_email=to_email, subject=subject, html=html, text=text)
         except SubstitutionError as exc:
             return error_response(_substitution_error(exc), request)
         except SendError as exc:
             return error_response(exc, request)
+        _log_service_test_send(user, template, to_email)
         return Response(result)
+
+
+def _service_test_send_cap(user) -> None:
+    """One UTC-day budget per scoped service key. People are not capped. ``0`` means no limit."""
+    if not is_service(user):
+        return
+    day = timezone.now().strftime('%Y%m%d')
+    key = f'email:service-test-send:{user.client_id}:{day}'
+    if not _rate_allow(key, settings.EMAIL_SERVICE_TEST_SEND_DAILY_LIMIT, 90000):
+        raise SendError(429, 'rate_limited')
+
+
+def _log_service_test_send(user, template, to_email: str) -> None:
+    """Record the service client and template. The recipient is masked (``j***@example.com``)."""
+    if not is_service(user):
+        return
+    logger.info(
+        'template test sent service=%s client_id=%s template_id=%s to=%s',
+        user.service,
+        user.client_id,
+        template.pk,
+        mask_email(to_email),
+    )
 
 
 @extend_schema_view(
@@ -1017,11 +1043,12 @@ class RuleListView(APIView):
         rows = EmailRule.objects.filter(company_id=company_id).select_related('template')
         service = str(request.query_params.get('service') or '')
         if is_service(user):
-            # A service key lists only the rules of its own events.
+            # A service key lists only its own events. The catalog owner is checked below.
             service = user.service
         if service:
             rows = rows.filter(service=service)
-        return Response({'company_id': company_id, 'rules': [rule_payload(row) for row in rows]})
+        visible = [row for row in rows if _event_owned_by_service(user, row.event_type)]
+        return Response({'company_id': company_id, 'rules': [rule_payload(row) for row in visible]})
 
     def post(self, request):
         try:
@@ -1036,6 +1063,21 @@ class RuleListView(APIView):
         except SendError as exc:
             return error_response(exc, request)
         return Response(rule_payload(rule), status=201)
+
+
+def _event_owned_by_service(user, event_type: str) -> bool:
+    """Catalog ``owner_service``, not the service stored on the rule row."""
+    if not is_service(user):
+        return True
+    definition = get_definition(str(event_type or ''))
+    return (definition or {}).get('owner_service') == user.service
+
+
+def _require_service_rule(user, rule) -> None:
+    """Stored ``rule.service`` and the catalog owner must both match a service key."""
+    require_owned_by(user, rule.service)
+    if not _event_owned_by_service(user, rule.event_type):
+        raise SendError(404, 'not_found')
 
 
 @extend_schema_view(
@@ -1072,7 +1114,7 @@ class RuleDetailView(APIView):
         rule = EmailRule.objects.filter(pk=rule_id, company_id=company_id).select_related('template').first()
         if rule is None:
             raise SendError(404, 'not_found')
-        require_owned_by(user, rule.service)
+        _require_service_rule(user, rule)
         return rule
 
     def get(self, request, rule_id):

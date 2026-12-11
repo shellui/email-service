@@ -113,7 +113,7 @@ JSON errors never contain translated sentences. Shape:
 | `not_found` | 404 | Other missing rows |
 | `method_not_allowed` | 405 | Wrong HTTP method |
 | `conflict` | 409 | Generic DRF conflict mapped by the exception handler |
-| `rate_limited` | 429 | Generic DRF throttle mapped by the exception handler |
+| `rate_limited` | 429 | Generic DRF throttle, or a scoped service key over `EMAIL_SERVICE_TEST_SEND_DAILY_LIMIT` template tests in a UTC day (default 50) |
 | `request_failed` | other | Unmapped handler error |
 
 The design names `template_not_published` and `campaign_state_invalid` are not emitted. A direct send with no published copy uses the event's default library design. Campaigns are not implemented, so bulk sends return `lane_requires_campaign`.
@@ -665,7 +665,7 @@ List and detail items:
 }
 ```
 
-When `document` is present it is the draft being edited, including one that has not been saved as a version, and `subject` is required. When it is omitted, the highest-numbered `draft` version is sent. No draft is `400` with `version: ["draft_required"]`. Catalog `example` values fill `{{ token }}` so the message is readable. A company owner can only send to the email on their JWT. Staff may set `to`. The response matches provider test-send: `status`, `provider`, `provider_message_id`.
+When `document` is present it is the draft being edited, including one that has not been saved as a version, and `subject` is required. When it is omitted, the highest-numbered `draft` version is sent. No draft is `400` with `version: ["draft_required"]`. Catalog `example` values fill `{{ token }}` so the message is readable. A company owner can only send to the email on their JWT. Staff may set `to`. A service key must set `to`. A scoped service key may send `EMAIL_SERVICE_TEST_SEND_DAILY_LIMIT` tests per UTC day (default 50, `0` for no cap). The next send returns `429 rate_limited`. The response matches provider test-send: `status`, `provider`, `provider_message_id`.
 
 `document` is React Email editor JSON (TipTap):
 
