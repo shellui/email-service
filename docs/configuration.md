@@ -191,10 +191,14 @@ See [Broadcasts](broadcasts.md).
 
 | Variable | Default | Role |
 | --- | --- | --- |
-| `EMAIL_NEWSLETTER_IP_PER_HOUR` | `10` | Public sign-ups per IP per hour |
-| `EMAIL_NEWSLETTER_ADDRESS_PER_DAY` | `3` | Confirmation emails per address and list per day |
-| `EMAIL_NEWSLETTER_LIST_PER_HOUR` | `500` | Public sign-ups per list per hour |
-| `EMAIL_NEWSLETTER_RESEND_MINUTES` | `10` | Minimum wait before a pending address gets another confirmation email |
+| `EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED` | `true` | Public newsletter sign-ups. Set `false` to pause them: `POST /api/v1/public/newsletters/{public_key}/subscribe` returns `503 newsletter_subscriptions_paused` and creates no subscriber, queues no message, and calls no provider. Confirmation and unsubscribe links keep working. Admin add and import are unchanged |
+| `EMAIL_NEWSLETTER_IP_PER_HOUR` | `10` | Public sign-ups per IP per hour. `0` means no cap |
+| `EMAIL_NEWSLETTER_IP_PER_DAY` | `10` | Public sign-ups per IP per UTC day. `0` means no cap |
+| `EMAIL_NEWSLETTER_ADDRESS_PER_DAY` | `3` | Confirmation emails per address and list per day. `0` means no cap |
+| `EMAIL_NEWSLETTER_LIST_PER_HOUR` | `500` | Public sign-ups per list per hour. `0` means no cap |
+| `EMAIL_NEWSLETTER_LIST_PER_DAY` | `50` | Confirmation emails from public sign-ups per list per UTC day. `0` means no cap |
+| `EMAIL_NEWSLETTER_GLOBAL_PER_DAY` | `200` | Confirmation emails from public sign-ups across every list per UTC day. `0` means no cap |
+| `EMAIL_NEWSLETTER_RESEND_MINUTES` | `10` | Minimum wait before admin or import sends another confirmation email to a pending address. The public form never resends to a pending address |
 | `EMAIL_NEWSLETTER_CONFIRM_HOURS` | `48` | How long a confirmation link works |
 | `EMAIL_NEWSLETTER_PENDING_DAYS` | `7` | Unconfirmed sign-ups are deleted, and addresses of unsubscribed people cleared, after this many days |
 | `EMAIL_CLIENT_IP_HEADER` | `X-Forwarded-For` | Header carrying the visitor IP for the public sign-up rate limit. It is read only when `REMOTE_ADDR` is listed in `EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS`. The default name fits Coolify, whose Traefik proxy appends the visitor IP. Use a header your proxy sets, for example `X-Real-IP` or `CF-Connecting-IP`. Set it to an empty value (`EMAIL_CLIENT_IP_HEADER=`) to use the connection address (`REMOTE_ADDR`). A missing header or a value that is not an IP also falls back to `REMOTE_ADDR` |

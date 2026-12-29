@@ -97,7 +97,9 @@ jobs:
       - name: Dependency vulnerabilities (pip-audit)
         run: |
           uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt
-          uv run --with pip-audit pip-audit -r /tmp/requirements.txt
+          # --no-deps: uv already pinned every package. pip cannot resolve the export while
+          # shellui-django still requires django==6.1.3 and this service overrides to 6.1.4.
+          uv run --with pip-audit pip-audit -r /tmp/requirements.txt --no-deps --disable-pip
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7

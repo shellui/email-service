@@ -526,8 +526,20 @@ def _clean_email(raw) -> str:
     return email
 
 
+def _public_confirmation_needed(newsletter: NewsletterList, email: str) -> bool:
+    """True when a public sign-up would queue a confirmation email."""
+    row = (
+        NewsletterSubscriber.objects.filter(list=newsletter, email_hmac=email_hmac(email)).only('status').first()
+    )
+    if row is None:
+        return True
+    return row.status == NewsletterSubscriber.STATUS_UNSUBSCRIBED
+
+
 def subscribe(newsletter: NewsletterList, data, *, ip: str, accept_language: str = '') -> None:
     """Public sign-up. The answer never tells whether the address was already on the list."""
+    if not settings.EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED:
+        raise SendError(503, 'newsletter_subscriptions_paused')
     if not isinstance(data, dict):
         raise SendError(400, 'validation_failed')
     if str(data.get('website') or '').strip():
@@ -535,13 +547,24 @@ def subscribe(newsletter: NewsletterList, data, *, ip: str, accept_language: str
     email = _clean_email(data.get('email'))
     metadata = clean_metadata(data.get('metadata'))
     hour = timezone.now().strftime('%Y%m%d%H')
-    if not _rate_allow(f'email:nl:ip:{_opaque(rate_key_ip(ip))}:{hour}', settings.EMAIL_NEWSLETTER_IP_PER_HOUR, 3700):
+    day = timezone.now().strftime('%Y%m%d')
+    ip_key = _opaque(rate_key_ip(ip))
+    if not _rate_allow(f'email:nl:ip:{ip_key}:{hour}', settings.EMAIL_NEWSLETTER_IP_PER_HOUR, 3700):
         raise SendError(429, 'rate_limited')
-    if not _rate_allow(f'email:nl:list:{newsletter.pk}:{hour}', settings.EMAIL_NEWSLETTER_LIST_PER_HOUR, 3700):
+    if not _rate_allow(f'email:nl:ip:{ip_key}:{day}', settings.EMAIL_NEWSLETTER_IP_PER_DAY, 90000):
         raise SendError(429, 'rate_limited')
     _verify_turnstile(newsletter, data.get('turnstile_token'), ip)
+    if not _rate_allow(f'email:nl:list:{newsletter.pk}:{hour}', settings.EMAIL_NEWSLETTER_LIST_PER_HOUR, 3700):
+        raise SendError(429, 'rate_limited')
     if confirmation_sender(newsletter.company_id)['error_code']:
         raise SendError(503, 'newsletter_unavailable')
+    if _public_confirmation_needed(newsletter, email):
+        if not _rate_allow(
+            f'email:nl:confirm:list:{newsletter.pk}:{day}', settings.EMAIL_NEWSLETTER_LIST_PER_DAY, 90000
+        ):
+            raise SendError(429, 'rate_limited')
+        if not _rate_allow(f'email:nl:confirm:global:{day}', settings.EMAIL_NEWSLETTER_GLOBAL_PER_DAY, 90000):
+            raise SendError(429, 'rate_limited')
     request_confirmation(
         newsletter,
         email,
@@ -601,6 +624,8 @@ def request_confirmation(
         if not created:
             if row.status == NewsletterSubscriber.STATUS_CONFIRMED:
                 return OUTCOME_EXISTING
+            if source == NewsletterSubscriber.SOURCE_FORM and row.status == NewsletterSubscriber.STATUS_PENDING:
+                return OUTCOME_THROTTLED
             recent = now - timedelta(minutes=settings.EMAIL_NEWSLETTER_RESEND_MINUTES)
             if row.status == NewsletterSubscriber.STATUS_PENDING and row.confirm_sent_at and row.confirm_sent_at > recent:
                 return OUTCOME_THROTTLED

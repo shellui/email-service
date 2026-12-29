@@ -20,6 +20,7 @@ from apps.email.crypto import email_hmac, encrypt_json
 from apps.email.models import (
     CompanyProvider,
     EmailTemplate,
+    Message,
     NewsletterSubscriber,
     Suppression,
     Unsubscribe,
@@ -327,20 +328,160 @@ class NewsletterTests(TestCase):
         self.assertFalse(NewsletterSubscriber.objects.exists())
         self.assertEqual(fake_provider().sent, [])
 
+    @override_settings(EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED=False)
+    def test_paused_public_subscribe_returns_503_without_side_effects(self):
+        from apps.email.models import Message
+
+        newsletter = self._create()
+        response = self._subscribe(newsletter)
+        self.assertEqual(response.status_code, 503, response.content)
+        self.assertEqual(response.json()['error_code'], 'newsletter_subscriptions_paused')
+        self.assertEqual(set(response.json()) - {'request_id'}, {'error_code'})
+        self.assertFalse(NewsletterSubscriber.objects.exists())
+        self.assertFalse(Message.objects.exists())
+        self.assertEqual(fake_provider().sent, [])
+
+    @override_settings(EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED=False)
+    def test_paused_public_subscribe_refuses_a_pending_resend(self):
+        from apps.email.models import Message
+
+        newsletter = self._create()
+        with override_settings(EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED=True):
+            self.assertEqual(self._subscribe(newsletter).status_code, 202)
+        sent = len(fake_provider().sent)
+        queued = Message.objects.count()
+        response = self._subscribe(newsletter)
+        self.assertEqual(response.status_code, 503, response.content)
+        self.assertEqual(response.json()['error_code'], 'newsletter_subscriptions_paused')
+        self.assertEqual(NewsletterSubscriber.objects.count(), 1)
+        self.assertEqual(NewsletterSubscriber.objects.get().status, 'pending')
+        self.assertEqual(Message.objects.count(), queued)
+        self.assertEqual(len(fake_provider().sent), sent)
+
+    @override_settings(EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED=True)
+    def test_public_subscribe_stays_open_when_the_switch_is_on(self):
+        newsletter = self._create()
+        response = self._subscribe(newsletter)
+        self.assertEqual(response.status_code, 202, response.content)
+        self.assertEqual(response.json(), {'status': 'pending'})
+        self.assertEqual(NewsletterSubscriber.objects.get().status, 'pending')
+        self.assertEqual(len(fake_provider().sent), 1)
+
+    def test_confirm_and_unsubscribe_still_work_when_public_subscribe_is_paused(self):
+        newsletter = self._create()
+        self.assertEqual(self._subscribe(newsletter).status_code, 202)
+        token = self._token()
+        with override_settings(EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED=False):
+            with self.captureOnCommitCallbacks(execute=True):
+                done = self.public.post(f'/n/confirm/{token}')
+            self.assertEqual(done.status_code, 200, done.content)
+            self.assertEqual(NewsletterSubscriber.objects.get().status, 'confirmed')
+            unsub = unsubscribe_token(
+                COMPANY, 'ada@example.org', newsletters.unsubscribe_category(newsletter['id'])
+            )
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.public.post(f'/u/{unsub}').status_code, 200)
+            self.assertEqual(NewsletterSubscriber.objects.get().status, 'unsubscribed')
+
     @override_settings(EMAIL_NEWSLETTER_IP_PER_HOUR=2)
     def test_sign_ups_are_rate_limited_per_ip(self):
         newsletter = self._create()
         for index in range(2):
             self.assertEqual(self._subscribe(newsletter, f'p{index}@example.org').status_code, 202)
-        response = self._subscribe(newsletter, 'p9@example.org')
-        self.assertEqual(response.status_code, 429)
-        self.assertEqual(response.json()['error_code'], 'rate_limited')
+        fake_provider().sent.clear()
+        Message.objects.all().delete()
+        self._assert_subscribe_rejected(self._subscribe(newsletter, 'blocked@example.org'), 429, 'rate_limited')
 
-    def test_a_pending_address_is_not_mailed_twice_in_a_row(self):
+    def _assert_subscribe_rejected(self, response, status, error_code):
+        self.assertEqual(response.status_code, status, response.content)
+        self.assertEqual(response.json()['error_code'], error_code)
+        self.assertFalse(NewsletterSubscriber.objects.filter(email_hmac=email_hmac('blocked@example.org')).exists())
+        self.assertFalse(Message.objects.filter(event_type='newsletter_confirmation').exists())
+        self.assertEqual(fake_provider().sent, [])
+
+    @override_settings(EMAIL_NEWSLETTER_IP_PER_HOUR=100, EMAIL_NEWSLETTER_IP_PER_DAY=2)
+    def test_sign_ups_are_rate_limited_per_ip_per_day(self):
         newsletter = self._create()
-        self._subscribe(newsletter)
-        self._subscribe(newsletter)
+        for index in range(2):
+            self.assertEqual(self._subscribe(newsletter, f'p{index}@example.org').status_code, 202)
+        fake_provider().sent.clear()
+        Message.objects.all().delete()
+        self._assert_subscribe_rejected(self._subscribe(newsletter, 'blocked@example.org'), 429, 'rate_limited')
+
+    @override_settings(
+        EMAIL_NEWSLETTER_IP_PER_HOUR=100,
+        EMAIL_NEWSLETTER_IP_PER_DAY=100,
+        EMAIL_NEWSLETTER_LIST_PER_DAY=2,
+        EMAIL_NEWSLETTER_GLOBAL_PER_DAY=100,
+    )
+    def test_public_confirmations_are_capped_per_list_per_day(self):
+        newsletter = self._create()
+        for index in range(2):
+            self.assertEqual(self._subscribe(newsletter, f'p{index}@example.org').status_code, 202)
+        self.assertEqual(NewsletterSubscriber.objects.count(), 2)
+        self.assertEqual(len(fake_provider().sent), 2)
+        fake_provider().sent.clear()
+        Message.objects.all().delete()
+        self._assert_subscribe_rejected(self._subscribe(newsletter, 'blocked@example.org'), 429, 'rate_limited')
+        self.assertEqual(NewsletterSubscriber.objects.count(), 2)
+
+    @override_settings(
+        EMAIL_NEWSLETTER_IP_PER_HOUR=100,
+        EMAIL_NEWSLETTER_IP_PER_DAY=100,
+        EMAIL_NEWSLETTER_LIST_PER_DAY=100,
+        EMAIL_NEWSLETTER_GLOBAL_PER_DAY=2,
+    )
+    def test_public_confirmations_are_capped_globally_per_day(self):
+        first = self._create()
+        second = self._create(name='Changelog')
+        self.assertEqual(self._subscribe(first, 'a@example.org').status_code, 202)
+        self.assertEqual(self._subscribe(second, 'b@example.org').status_code, 202)
+        fake_provider().sent.clear()
+        Message.objects.all().delete()
+        self._assert_subscribe_rejected(self._subscribe(first, 'blocked@example.org'), 429, 'rate_limited')
+        self.assertEqual(NewsletterSubscriber.objects.count(), 2)
+
+    @override_settings(
+        EMAIL_NEWSLETTER_IP_PER_HOUR=100,
+        EMAIL_NEWSLETTER_IP_PER_DAY=100,
+        EMAIL_NEWSLETTER_LIST_PER_DAY=1,
+        EMAIL_NEWSLETTER_GLOBAL_PER_DAY=1,
+    )
+    def test_pending_and_confirmed_sign_ups_do_not_spend_the_daily_budget(self):
+        newsletter = self._create()
+        self.assertEqual(self._subscribe(newsletter, 'ada@example.org').status_code, 202)
+        pending = self._subscribe(newsletter, 'ada@example.org')
+        self.assertEqual((pending.status_code, pending.json()), (202, {'status': 'pending'}))
+        self.public.post(f'/n/confirm/{self._token()}')
+        confirmed = self._subscribe(newsletter, 'ada@example.org')
+        self.assertEqual((confirmed.status_code, confirmed.json()), (202, {'status': 'pending'}))
         self.assertEqual(len(fake_provider().sent), 1)
+        fake_provider().sent.clear()
+        Message.objects.filter(event_type='newsletter_confirmation').delete()
+        self._assert_subscribe_rejected(self._subscribe(newsletter, 'blocked@example.org'), 429, 'rate_limited')
+
+    @override_settings(
+        EMAIL_NEWSLETTER_IP_PER_HOUR=100,
+        EMAIL_NEWSLETTER_IP_PER_DAY=0,
+        EMAIL_NEWSLETTER_LIST_PER_DAY=0,
+        EMAIL_NEWSLETTER_GLOBAL_PER_DAY=0,
+        EMAIL_NEWSLETTER_LIST_PER_HOUR=100,
+    )
+    def test_zero_daily_caps_are_unlimited(self):
+        newsletter = self._create()
+        for index in range(3):
+            self.assertEqual(self._subscribe(newsletter, f'z{index}@example.org').status_code, 202)
+        self.assertEqual(len(fake_provider().sent), 3)
+
+    def test_a_pending_address_is_not_mailed_again(self):
+        newsletter = self._create()
+        first = self._subscribe(newsletter)
+        self.assertEqual((first.status_code, first.json()), (202, {'status': 'pending'}))
+        NewsletterSubscriber.objects.update(confirm_sent_at=timezone.now() - timedelta(minutes=11))
+        again = self._subscribe(newsletter)
+        self.assertEqual((again.status_code, again.json()), (202, {'status': 'pending'}))
+        self.assertEqual(len(fake_provider().sent), 1)
+        self.assertEqual(Message.objects.filter(event_type='newsletter_confirmation').count(), 1)
 
     @override_settings(CORS_ALLOW_ALL_ORIGINS=False)
     def test_allowed_origins_and_cors(self):
@@ -361,6 +502,15 @@ class NewsletterTests(TestCase):
         self.assertEqual(blocked.json()['error_code'], 'origin_not_allowed')
         self.assertEqual(blocked['Access-Control-Allow-Origin'], 'https://evil.example')
         self.assertNotIn('Access-Control-Allow-Credentials', blocked)
+        sent_before = len(fake_provider().sent)
+        missing = self._subscribe(newsletter, 'blocked@example.org')
+        self.assertEqual(missing.status_code, 403)
+        self.assertEqual(missing.json()['error_code'], 'origin_required')
+        self.assertFalse(NewsletterSubscriber.objects.filter(email_hmac=email_hmac('blocked@example.org')).exists())
+        self.assertEqual(len(fake_provider().sent), sent_before)
+        self.assertFalse(Message.objects.filter(to_email='blocked@example.org').exists())
+        open_list = self._create(name='Open')
+        self.assertEqual(self._subscribe(open_list, 'open@example.org').status_code, 202)
         missing_url = '/api/v1/public/newsletters/nl_nope/subscribe'
         preflight = self.public.options(
             missing_url, HTTP_ORIGIN='http://localhost:3000', HTTP_ACCESS_CONTROL_REQUEST_METHOD='POST'
@@ -395,6 +545,36 @@ class NewsletterTests(TestCase):
             response = self._subscribe(newsletter, turnstile_token='tok')
         self.assertEqual(response.status_code, 202)
         self.assertEqual(post.call_args.kwargs['data']['secret'], 'secret')
+
+    @override_settings(
+        EMAIL_NEWSLETTER_IP_PER_HOUR=100,
+        EMAIL_NEWSLETTER_IP_PER_DAY=100,
+        EMAIL_NEWSLETTER_LIST_PER_HOUR=1,
+        EMAIL_NEWSLETTER_LIST_PER_DAY=1,
+        EMAIL_NEWSLETTER_GLOBAL_PER_DAY=1,
+    )
+    def test_failed_turnstile_does_not_consume_the_list_cap(self):
+        newsletter = self._create()
+        self.owner.patch(
+            f'/api/v1/newsletters/{newsletter["id"]}',
+            {'turnstile_site_key': '0x4AAA', 'turnstile_secret': 'secret'},
+            format='json',
+        )
+        for index in range(3):
+            failed = self._subscribe(newsletter, f'bot{index}@example.org')
+            self.assertEqual(failed.status_code, 400, failed.content)
+            self.assertEqual(failed.json()['error_code'], 'turnstile_failed')
+        self.assertFalse(NewsletterSubscriber.objects.exists())
+        self.assertEqual(fake_provider().sent, [])
+        verdict = mock.Mock(status_code=200)
+        verdict.json.return_value = {'success': True}
+        with mock.patch('apps.email.newsletters.requests.post', return_value=verdict):
+            allowed = self._subscribe(newsletter, 'ada@example.org', turnstile_token='tok')
+            self.assertEqual(allowed.status_code, 202, allowed.content)
+            blocked = self._subscribe(newsletter, 'bea@example.org', turnstile_token='tok')
+        self.assertEqual(blocked.status_code, 429, blocked.content)
+        self.assertEqual(blocked.json()['error_code'], 'rate_limited')
+        self.assertEqual(NewsletterSubscriber.objects.count(), 1)
 
     def test_opening_the_link_does_not_confirm_but_the_button_does(self):
         newsletter = self._create()

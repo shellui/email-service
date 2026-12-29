@@ -51,7 +51,10 @@ STATUS_QUERY = OpenApiParameter(
         auth=[],
         description=(
             'Public sign-up from a website. Sends a confirmation email. The answer is the same whether '
-            'or not the address was already on the list. Leave website empty: it is a honeypot.'
+            'or not the address was already on the list. Leave website empty: it is a honeypot. '
+            'When the list has allowed_origins, the request must send a matching Origin header. '
+            'When EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED is false, the endpoint returns '
+            '503 newsletter_subscriptions_paused and does not create a subscriber or send mail.'
         ),
         request=NewsletterSubscribeRequestSerializer,
         responses={
@@ -60,7 +63,14 @@ STATUS_QUERY = OpenApiParameter(
             403: ErrorSerializer,
             404: ErrorSerializer,
             429: ErrorSerializer,
-            503: ErrorSerializer,
+            503: OpenApiResponse(
+                ErrorSerializer,
+                description=(
+                    '`newsletter_subscriptions_paused` when public sign-ups are paused, '
+                    '`newsletter_unavailable` when the company cannot send the confirmation, '
+                    'or `turnstile_unavailable` when Cloudflare does not answer.'
+                ),
+            ),
         },
     ),
 )
@@ -70,9 +80,12 @@ class NewsletterSubscribeView(APIView):
 
     def post(self, request, public_key):
         try:
-            if newsletters.allowed_origins_for(public_key) is None:
+            origins = newsletters.allowed_origins_for(public_key)
+            if origins is None:
                 raise SendError(404, 'newsletter_not_found')
             origin = request.headers.get('Origin', '')
+            if origins and not origin:
+                raise SendError(403, 'origin_required')
             if origin and not newsletters.origin_allowed(public_key, origin):
                 raise SendError(403, 'origin_not_allowed')
             newsletter = NewsletterList.objects.filter(public_key=public_key).first()
