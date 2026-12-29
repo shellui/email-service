@@ -28,6 +28,11 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 - Public newsletter sign-ups can be paused with `EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED=false`. `POST /api/v1/public/newsletters/{public_key}/subscribe` then returns `503 newsletter_subscriptions_paused` and does not create a subscriber, queue a message, or call the provider. A pending address asking for another confirmation email is refused the same way. Confirmation and unsubscribe links keep working.
 - Django 6.1.4 fixes CVE-2026-124827, CVE-2026-132092, CVE-2026-115868, CVE-2026-125673, CVE-2026-119642, CVE-2026-127929, and CVE-2026-132809. `shellui-django` 0.10.3 still pins Django 6.1.3, so this service overrides that pin until the library release catches up.
 - npm overrides pin `parse5` 8.1.1, `hast-util-from-html` 2.1.0, and `domutils` 4.1.2 so `npm audit --omit=dev` is clean.
+- Public newsletter sign-up caps confirmation emails per UTC day: `EMAIL_NEWSLETTER_LIST_PER_DAY` (default 50) per list and `EMAIL_NEWSLETTER_GLOBAL_PER_DAY` (default 200) across every list. Over either cap the form returns `429 rate_limited` and does not create a subscriber, queue a message, or call the provider. A limit of `0` means no cap.
+- Public newsletter sign-up also caps each IP at `EMAIL_NEWSLETTER_IP_PER_DAY` (default 10) per UTC day, in addition to the hourly cap. `0` means no cap.
+- When a list has `allowed_origins`, a public sign-up with no `Origin` header returns `403 origin_required`. Lists with an empty `allowed_origins` still accept a request without `Origin`.
+- A public sign-up for an address that is already pending on that list no longer sends another confirmation email. The answer stays `202 {"status": "pending"}`.
+- Public newsletter sign-up counts the per-list hourly cap and the daily confirmation budgets only after Turnstile succeeds. A request that fails Turnstile still counts toward the per-IP caps, and it does not use the shared list budget.
 
 ## [0.13.1] - 2026-12-11
 
