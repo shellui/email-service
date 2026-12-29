@@ -51,7 +51,9 @@ STATUS_QUERY = OpenApiParameter(
         auth=[],
         description=(
             'Public sign-up from a website. Sends a confirmation email. The answer is the same whether '
-            'or not the address was already on the list. Leave website empty: it is a honeypot.'
+            'or not the address was already on the list. Leave website empty: it is a honeypot. '
+            'When EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED is false, the endpoint returns '
+            '503 newsletter_subscriptions_paused and does not create a subscriber or send mail.'
         ),
         request=NewsletterSubscribeRequestSerializer,
         responses={

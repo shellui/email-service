@@ -72,11 +72,13 @@ The answer is `202 {"status": "pending"}` whether the address is new, already pe
 | `newsletter_not_found` | 404 | Unknown or rotated key |
 | `rate_limited` | 429 | Too many sign-ups from this IP or on this list |
 | `newsletter_unavailable` | 503 | The company cannot send the confirmation email (no provider) |
+| `newsletter_subscriptions_paused` | 503 | Public sign-ups are paused (`EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED=false`) |
 | `turnstile_unavailable` | 503 | Cloudflare did not answer |
 
 ### Abuse protection
 
 - **Double opt-in**: nobody is on the list until they click the link in their own inbox.
+- **Kill switch**: set `EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED` to `false` to pause every public sign-up, including a pending address asking for another confirmation email. The endpoint returns `503 newsletter_subscriptions_paused` before it creates a subscriber, queues a message, or calls the provider. Confirmation and unsubscribe links keep working. Admin add and CSV import are unchanged. See [Configuration](configuration.md).
 - **Rate limits**: `EMAIL_NEWSLETTER_IP_PER_HOUR` (10) per IP, `EMAIL_NEWSLETTER_ADDRESS_PER_DAY` (3) confirmation emails per address and list, and `EMAIL_NEWSLETTER_LIST_PER_HOUR` (500) per list. The visitor IP comes from `X-Forwarded-For` only when `REMOTE_ADDR` is on `EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS` (empty by default; set it to the proxy address). The address is then read from the right (`EMAIL_CLIENT_IP_TRUSTED_PROXIES`), so the limit applies to the visitor and not the proxy. IPv6 visitors count per `/64`. See [Configuration](configuration.md).
 - **Honeypot**: the `website` field.
 - **Cloudflare Turnstile** (optional): set the site key and secret on the list. The secret is stored encrypted and never returned.

@@ -34,6 +34,7 @@ For production, `python manage.py generate_env --host email.example.com` prints 
 | `IDENTITY_SERVICE_URL` | identity-service origin; JWKS fetch URL when keys are not pinned |
 | `EMAIL_CREDENTIALS_KEY` | Encrypts company provider credentials |
 | `EMAIL_FALLBACK_PROVIDER` | Off (`none`) by default. `resend` with `RESEND_API_KEY`, or `ses` with the `SES_*` keys |
+| `EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED` | Public newsletter sign-ups. Default `true`. Set `false` to pause them (`503 newsletter_subscriptions_paused`) |
 
 Every setting is in [Configuration](docs/configuration.md). Traces and metrics are OpenTelemetry and stay off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set. See [Metrics](docs/metrics.md). Before the first real send, finish the [Resend account steps](docs/providers.md#resend-account-before-mail-leaves).
 

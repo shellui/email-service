@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🔒 Security
+
+- Public newsletter sign-ups can be paused with `EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED=false`. `POST /api/v1/public/newsletters/{public_key}/subscribe` then returns `503 newsletter_subscriptions_paused` and does not create a subscriber, queue a message, or call the provider. A pending address asking for another confirmation email is refused the same way. Confirmation and unsubscribe links keep working.
+
 ## [0.13.1] - 2026-12-11
 
 ### 🔒 Security
