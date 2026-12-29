@@ -62,7 +62,7 @@ When `metadata` is sent on a new or pending sign-up that gets a confirmation ema
 
 `metadata` goes into newsletter webhooks (`data.metadata`) and into email rules (`metadata_text`). It never goes into the confirmation email sent to the visitor. It is cleared with the address and first name when an unsubscribed row is purged, and deleted with the row by `POST /api/v1/privacy/erase` or when the list is deleted.
 
-The answer is `202 {"status": "pending"}` whether the address is new, already pending, or already confirmed, so the form cannot be used to find out who is subscribed. An already confirmed address gets no new email. A pending address gets no second confirmation email from the public form.
+The answer is `202 {"status": "pending"}` whether the address is new, already pending, or already confirmed, so the form cannot be used to find out who is subscribed. An already confirmed address gets no new email. A sign-up for an address that is already pending gets the same `202` and no second confirmation email.
 
 | Error | Status | When |
 | --- | --- | --- |
@@ -83,7 +83,7 @@ The answer is `202 {"status": "pending"}` whether the address is new, already pe
 - **Rate limits**: `EMAIL_NEWSLETTER_IP_PER_HOUR` (10) and `EMAIL_NEWSLETTER_IP_PER_DAY` (10) per IP, `EMAIL_NEWSLETTER_ADDRESS_PER_DAY` (3) confirmation emails per address and list, and `EMAIL_NEWSLETTER_LIST_PER_HOUR` (500) per list. A limit of `0` or less means no cap. Daily counters use the UTC date. The visitor IP comes from `X-Forwarded-For` only when `REMOTE_ADDR` is on `EMAIL_CLIENT_IP_TRUSTED_PROXY_IPS` (empty by default; set it to the proxy address). The address is then read from the right (`EMAIL_CLIENT_IP_TRUSTED_PROXIES`), so the limit applies to the visitor and not the proxy. IPv6 visitors count per `/64`. See [Configuration](configuration.md).
 - **Daily confirmation budget**: `EMAIL_NEWSLETTER_LIST_PER_DAY` (50) caps confirmation emails from public sign-ups on one list. `EMAIL_NEWSLETTER_GLOBAL_PER_DAY` (200) caps those emails across every list. The check runs before a subscriber row is created or a message is queued. A pending or already confirmed address does not spend the budget. Over either cap the form returns `429 rate_limited`.
 - **Honeypot**: the `website` field.
-- **Cloudflare Turnstile** (optional): set the site key and secret on the list. The secret is stored encrypted and never returned.
+- **Cloudflare Turnstile** (optional): set the site key and secret on the list. The secret is stored encrypted and never returned. The per-IP caps run first, so one IP cannot flood Cloudflare siteverify. The per-list hourly cap and the daily confirmation budgets run only after Turnstile succeeds, so a failed token does not use the shared list budget.
 - **Allowed origins**: browsers may only post from the list's `allowed_origins` (empty means any website). When `allowed_origins` is set, a request with no `Origin` header is refused with `403 origin_required`. The endpoint answers CORS for any website, without credentials, so the browser can read a `403 origin_not_allowed`, `403 origin_required`, or `404 newsletter_not_found` instead of a CORS error. Lists with an empty `allowed_origins` still accept a request that has no `Origin` header.
 
 ## Unsubscribing

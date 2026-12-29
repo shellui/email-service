@@ -553,9 +553,9 @@ def subscribe(newsletter: NewsletterList, data, *, ip: str, accept_language: str
         raise SendError(429, 'rate_limited')
     if not _rate_allow(f'email:nl:ip:{ip_key}:{day}', settings.EMAIL_NEWSLETTER_IP_PER_DAY, 90000):
         raise SendError(429, 'rate_limited')
+    _verify_turnstile(newsletter, data.get('turnstile_token'), ip)
     if not _rate_allow(f'email:nl:list:{newsletter.pk}:{hour}', settings.EMAIL_NEWSLETTER_LIST_PER_HOUR, 3700):
         raise SendError(429, 'rate_limited')
-    _verify_turnstile(newsletter, data.get('turnstile_token'), ip)
     if confirmation_sender(newsletter.company_id)['error_code']:
         raise SendError(503, 'newsletter_unavailable')
     if _public_confirmation_needed(newsletter, email):

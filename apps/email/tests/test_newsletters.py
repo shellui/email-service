@@ -546,6 +546,36 @@ class NewsletterTests(TestCase):
         self.assertEqual(response.status_code, 202)
         self.assertEqual(post.call_args.kwargs['data']['secret'], 'secret')
 
+    @override_settings(
+        EMAIL_NEWSLETTER_IP_PER_HOUR=100,
+        EMAIL_NEWSLETTER_IP_PER_DAY=100,
+        EMAIL_NEWSLETTER_LIST_PER_HOUR=1,
+        EMAIL_NEWSLETTER_LIST_PER_DAY=1,
+        EMAIL_NEWSLETTER_GLOBAL_PER_DAY=1,
+    )
+    def test_failed_turnstile_does_not_consume_the_list_cap(self):
+        newsletter = self._create()
+        self.owner.patch(
+            f'/api/v1/newsletters/{newsletter["id"]}',
+            {'turnstile_site_key': '0x4AAA', 'turnstile_secret': 'secret'},
+            format='json',
+        )
+        for index in range(3):
+            failed = self._subscribe(newsletter, f'bot{index}@example.org')
+            self.assertEqual(failed.status_code, 400, failed.content)
+            self.assertEqual(failed.json()['error_code'], 'turnstile_failed')
+        self.assertFalse(NewsletterSubscriber.objects.exists())
+        self.assertEqual(fake_provider().sent, [])
+        verdict = mock.Mock(status_code=200)
+        verdict.json.return_value = {'success': True}
+        with mock.patch('apps.email.newsletters.requests.post', return_value=verdict):
+            allowed = self._subscribe(newsletter, 'ada@example.org', turnstile_token='tok')
+            self.assertEqual(allowed.status_code, 202, allowed.content)
+            blocked = self._subscribe(newsletter, 'bea@example.org', turnstile_token='tok')
+        self.assertEqual(blocked.status_code, 429, blocked.content)
+        self.assertEqual(blocked.json()['error_code'], 'rate_limited')
+        self.assertEqual(NewsletterSubscriber.objects.count(), 1)
+
     def test_opening_the_link_does_not_confirm_but_the_button_does(self):
         newsletter = self._create()
         self._subscribe(newsletter)

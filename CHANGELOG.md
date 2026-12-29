@@ -32,6 +32,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 - Public newsletter sign-up also caps each IP at `EMAIL_NEWSLETTER_IP_PER_DAY` (default 10) per UTC day, in addition to the hourly cap. `0` means no cap.
 - When a list has `allowed_origins`, a public sign-up with no `Origin` header returns `403 origin_required`. Lists with an empty `allowed_origins` still accept a request without `Origin`.
 - A public sign-up for an address that is already pending on that list no longer sends another confirmation email. The answer stays `202 {"status": "pending"}`.
+- Public newsletter sign-up counts the per-list hourly cap and the daily confirmation budgets only after Turnstile succeeds. A request that fails Turnstile still counts toward the per-IP caps, and it does not use the shared list budget.
 
 ## [0.13.1] - 2026-12-11
 
