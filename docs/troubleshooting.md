@@ -100,6 +100,8 @@ An auth message that becomes `expired` missed its TTL before the provider accept
 
 `origin_not_allowed`: the browser `Origin` is not in the list's `allowed_origins`.
 
+`origin_required`: the list has `allowed_origins` and the request has no `Origin` header.
+
 `subscriber_unsubscribed`: a `consented` import tried to add an address that already unsubscribed.
 
 Public sign-up returns `202` for a new address, a pending address, and an address that is already confirmed. That is intentional. The form cannot tell those cases apart.
