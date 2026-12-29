@@ -94,6 +94,8 @@ An auth message that becomes `expired` missed its TTL before the provider accept
 
 `newsletter_unavailable`: the company cannot send the confirmation email because it has no provider.
 
+`newsletter_subscriptions_paused`: public sign-ups are paused. Set `EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED` back to `true` (the default) to accept them again. Confirmation and unsubscribe links still work while sign-ups are paused.
+
 `turnstile_failed`: the token is missing or rejected. `turnstile_unavailable`: Cloudflare did not answer.
 
 `origin_not_allowed`: the browser `Origin` is not in the list's `allowed_origins`.

@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🔒 Security
+
+- Public newsletter sign-ups can be paused with `EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED=false`. `POST /api/v1/public/newsletters/{public_key}/subscribe` then returns `503 newsletter_subscriptions_paused` and does not create a subscriber, queue a message, or call the provider. A pending address asking for another confirmation email is refused the same way. Confirmation and unsubscribe links keep working.
+- Django 6.1.4 fixes CVE-2026-124827, CVE-2026-132092, CVE-2026-115868, CVE-2026-125673, CVE-2026-119642, CVE-2026-127929, and CVE-2026-132809. `shellui-django` 0.10.3 still pins Django 6.1.3, so this service overrides that pin until the library release catches up.
+- npm overrides pin `parse5` 8.1.1, `hast-util-from-html` 2.1.0, and `domutils` 4.1.2 so `npm audit --omit=dev` is clean.
+
 ## [0.13.1] - 2026-12-11
 
 ### 🔒 Security

@@ -191,6 +191,7 @@ See [Broadcasts](broadcasts.md).
 
 | Variable | Default | Role |
 | --- | --- | --- |
+| `EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED` | `true` | Public newsletter sign-ups. Set `false` to pause them: `POST /api/v1/public/newsletters/{public_key}/subscribe` returns `503 newsletter_subscriptions_paused` and creates no subscriber, queues no message, and calls no provider. Confirmation and unsubscribe links keep working. Admin add and import are unchanged |
 | `EMAIL_NEWSLETTER_IP_PER_HOUR` | `10` | Public sign-ups per IP per hour |
 | `EMAIL_NEWSLETTER_ADDRESS_PER_DAY` | `3` | Confirmation emails per address and list per day |
 | `EMAIL_NEWSLETTER_LIST_PER_HOUR` | `500` | Public sign-ups per list per hour |

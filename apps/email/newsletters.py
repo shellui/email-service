@@ -528,6 +528,8 @@ def _clean_email(raw) -> str:
 
 def subscribe(newsletter: NewsletterList, data, *, ip: str, accept_language: str = '') -> None:
     """Public sign-up. The answer never tells whether the address was already on the list."""
+    if not settings.EMAIL_NEWSLETTER_PUBLIC_SUBSCRIBE_ENABLED:
+        raise SendError(503, 'newsletter_subscriptions_paused')
     if not isinstance(data, dict):
         raise SendError(400, 'validation_failed')
     if str(data.get('website') or '').strip():
