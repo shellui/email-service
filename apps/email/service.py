@@ -298,11 +298,18 @@ def _expires_at(definition: dict, lane: str, ttl_seconds):
     return timezone.now() + timedelta(seconds=seconds)
 
 
+def _recipient_allowed(email: str) -> bool:
+    if EMAIL_RE.match(email):
+        return True
+    # The dev stack seeds dev@localhost, and its mail only reaches Mailpit.
+    return settings.DEBUG and re.fullmatch(r'[^@\s]+@localhost', email) is not None
+
+
 def _normalize_recipient(raw, index: int) -> dict:
     if not isinstance(raw, dict):
         raise SendError(400, 'validation_failed', {f'to.{index}.email': ['invalid_format']})
     email = str(raw.get('email') or '').strip()
-    if not EMAIL_RE.match(email):
+    if not _recipient_allowed(email):
         raise SendError(400, 'recipient_invalid', {f'to.{index}.email': ['invalid_format']})
     user_id = raw.get('user_id')
     if user_id not in (None, ''):

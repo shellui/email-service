@@ -271,7 +271,7 @@ class SupplyChainTests(TestCase):
         versions = [tuple(int(part) for part in match) for match in WS_RE.findall(listed.stdout)]
         self.assertTrue(versions, listed.stdout)
         for version in versions:
-            self.assertGreaterEqual(version, (8, 23, 0), version)
+            self.assertGreaterEqual(version, (8, 23, 4), version)
         audit = subprocess.run(
             ['npm', 'audit', '--omit=dev'],
             cwd=ROOT,
