@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog-emoji/master/CHANGELOG.md
 -->
 
+## [Unreleased]
+
+### 🐛 Bug Fixes
+
+- With `DEBUG=true`, `/api/v1/send` accepts a `localhost` address, so the dev stack can send a sign-in link to its seeded `dev@localhost` account. Production still refuses it.
+
 ## [0.14.0] - 2026-12-29
 
 ### 🔒 Security
