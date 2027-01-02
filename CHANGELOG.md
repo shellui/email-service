@@ -25,7 +25,7 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 ### 🐛 Bug Fixes
 
-- With `DEBUG=true`, `/api/v1/send` accepts a `localhost` address, so the dev stack can send a sign-in link to its seeded `dev@localhost` account. Production still refuses it.
+- With `DEBUG=true`, `/api/v1/send`, `/api/v1/send/batch` and `/api/v1/events` accept a `localhost` address, so the dev stack can send a sign-in link to its seeded `dev@localhost` account. Production still refuses it.
 
 ### 🔒 Security
 

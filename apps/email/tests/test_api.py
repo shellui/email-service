@@ -122,6 +122,37 @@ class EmailApiTests(TestCase):
                 self.assertNotIn('\u2014', blob)
                 self.assertNotIn('\u2013', blob)
 
+    def test_send_and_batch_accept_localhost_only_in_debug(self):
+        self._auth(self.identity_key)
+        common = {
+            'company_id': 1,
+            'template_key': 'identity.auth.magic_link.requested',
+            'lane': 'auth',
+            'ttl_seconds': 120,
+        }
+        variables = {
+            'company_name': 'Acme',
+            'magic_link_url': 'https://id.shellui.com/api/v1/magic-link/verify?token=example',
+        }
+        to = {'email': 'dev@localhost'}
+
+        def send(mode):
+            body = {**common, 'to': [to], 'variables': variables, 'idempotency_key': f'send-{mode}'}
+            return self.client.post('/api/v1/send', body, format='json')
+
+        def batch(mode):
+            body = {**common, 'items': [{'to': to, 'variables': variables}], 'idempotency_key': f'batch-{mode}'}
+            return self.client.post('/api/v1/send/batch', body, format='json')
+
+        with override_settings(DEBUG=False):
+            self.assertEqual((send('off').status_code, send('off').json()['error_code']), (400, 'recipient_invalid'))
+            self.assertEqual(batch('off').json()['rejected'], [{'index': 0, 'error_code': 'recipient_invalid'}])
+        self.assertEqual(fake_provider().sent, [])
+        with override_settings(DEBUG=True):
+            self.assertEqual(send('on').status_code, 202)
+            self.assertEqual(batch('on').json()['rejected'], [])
+        self.assertEqual(len(fake_provider().sent), 2)
+
     def test_magic_link_send_and_idempotency(self):
         self._auth(self.identity_key)
         payload = {
