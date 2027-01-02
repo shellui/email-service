@@ -27,6 +27,10 @@ See for sample https://raw.githubusercontent.com/favoloso/conventional-changelog
 
 - With `DEBUG=true`, `/api/v1/send` accepts a `localhost` address, so the dev stack can send a sign-in link to its seeded `dev@localhost` account. Production still refuses it.
 
+### 🔒 Security
+
+- The npm override pins `ws` 8.23.4, which fixes four denial of service issues (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525).
+
 ## [0.14.0] - 2026-12-29
 
 ### 🔒 Security
